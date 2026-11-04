@@ -3,12 +3,16 @@ import { Container, Row, Col, Card, Table, Button, Badge, Spinner, Alert, Form }
 import { useRouter } from 'next/router';
 import { getTutoriais, deleteTutorial, type TutorialResumoDto } from '@/services/tutorialApi';
 
+// Base do site público (web_front). NEXT_PUBLIC_VITRINE_URL troca a base por ambiente.
+const BASE_PUBLICA = (process.env.NEXT_PUBLIC_VITRINE_URL ?? 'https://krdsystem.com').replace(/\/$/, '');
+
 export default function TutorialListPage() {
   const router = useRouter();
   const [itens, setItens] = useState<TutorialResumoDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
+  const [copiadoId, setCopiadoId] = useState<number | null>(null);
 
   useEffect(() => {
     getTutoriais()
@@ -27,7 +31,23 @@ export default function TutorialListPage() {
     }
   };
 
-  const filtrados = itens.filter((t) => {
+  const copiarUrl = async (t: TutorialResumoDto) => {
+    const url = `${BASE_PUBLICA}/tutoriais/${t.slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiadoId(t.id);
+    setTimeout(() => setCopiadoId((cur) => (cur === t.id ? null : cur)), 2000);
+  };
+
+  const filtrados =itens.filter((t) => {
     const q = busca.toLowerCase();
     return !q || t.titulo.toLowerCase().includes(q) || t.modulo.toLowerCase().includes(q) || t.sistema.toLowerCase().includes(q);
   });
@@ -63,6 +83,9 @@ export default function TutorialListPage() {
                     <td>{t.temVideo ? '▶️' : '—'}</td>
                     <td><Badge bg={t.publicado ? 'success' : 'secondary'}>{t.publicado ? 'Publicado' : 'Rascunho'}</Badge></td>
                     <td className="text-end">
+                      <Button size="sm" variant="outline-secondary" className="me-2" onClick={() => copiarUrl(t)}>
+                        {copiadoId === t.id ? '✓ Copiado' : '🔗 Copiar URL'}
+                      </Button>
                       <Button size="sm" variant="outline-primary" className="me-2" onClick={() => router.push(`/tutoriais/form?id=${t.id}`)}>Editar</Button>
                       <Button size="sm" variant="outline-danger" onClick={() => excluir(t.id)}>Excluir</Button>
                     </td>
