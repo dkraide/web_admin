@@ -14,6 +14,7 @@ export default interface IGrupoEmpresarial {
     id: string
     titulo: string
     empresaMatrizId: number
+    temTokenDistribuidor: boolean
     empresas: IGrupoEmpresa[]
     usuarios: IGrupoUsuario[]
 }

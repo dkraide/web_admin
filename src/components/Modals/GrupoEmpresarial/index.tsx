@@ -27,6 +27,9 @@ export default function GrupoEmpresarialForm({ isOpen, grupo, setClose }: Props)
     const [matrizId, setMatrizId] = useState<number>(grupo?.empresaMatrizId ?? 0);
     const [empresaIds, setEmpresaIds] = useState<Set<number>>(new Set(grupo?.empresas.map(e => e.id) ?? []));
     const [usuarioIds, setUsuarioIds] = useState<Set<string>>(new Set(grupo?.usuarios.map(u => u.id) ?? []));
+    const [temToken, setTemToken] = useState(grupo?.temTokenDistribuidor ?? false);
+    const [tokenGerado, setTokenGerado] = useState<string | null>(null);
+    const [tokenLoading, setTokenLoading] = useState(false);
     const [buscaEmpresa, setBuscaEmpresa] = useState("");
     const [buscaUsuario, setBuscaUsuario] = useState("");
 
@@ -70,6 +73,31 @@ export default function GrupoEmpresarialForm({ isOpen, grupo, setClose }: Props)
     function escolherMatriz(id: number) {
         setMatrizId(id);
         if (id > 0) setEmpresaIds(prev => new Set(prev).add(id));
+    }
+
+    async function gerarToken() {
+        if (!grupo) return;
+        if (temToken && !window.confirm("Gerar um novo token invalida o atual: o distribuidor perde o acesso até receber o novo. Continuar?")) return;
+        setTokenLoading(true);
+        try {
+            const { data } = await api.post<{ token: string }>(`/admin/grupo-empresarial/${grupo.id}/token-distribuidor`);
+            setTokenGerado(data.token);
+            setTemToken(true);
+        } catch (e) {
+            const err = e as AxiosError;
+            toast.error(`Erro ao gerar o token. ${typeof err.response?.data === "string" ? err.response.data : err.message}`);
+        } finally {
+            setTokenLoading(false);
+        }
+    }
+
+    async function copiarToken() {
+        try {
+            await navigator.clipboard.writeText(tokenGerado ?? "");
+            toast.success("Token copiado!");
+        } catch {
+            toast.error("Não foi possível copiar.");
+        }
     }
 
     async function salvar() {
@@ -172,6 +200,28 @@ export default function GrupoEmpresarialForm({ isOpen, grupo, setClose }: Props)
                             </p>
                         </section>
                     </div>
+
+                    {grupo && (
+                        <section className={styles.tokenBox}>
+                            <h6>Acesso do distribuidor</h6>
+                            <p className={styles.dica}>
+                                Token para vincular a rede ao distribuidor (matriz franqueadora). O vínculo de cada loja é
+                                feito pelo distribuidor. O token aparece só ao gerar; gerar outro invalida o anterior.
+                            </p>
+                            {tokenGerado && (
+                                <div className={styles.tokenValor}>
+                                    <code>{tokenGerado}</code>
+                                    <CustomButton typeButton={"secondary"} onClick={copiarToken}>Copiar</CustomButton>
+                                </div>
+                            )}
+                            <div className={styles.botoes}>
+                                <span className={styles.selo}>{temToken ? "Token ativo" : "Sem acesso"}</span>
+                                <CustomButton typeButton={"secondary"} loading={tokenLoading} onClick={gerarToken}>
+                                    {temToken ? "Gerar novo token" : "Gerar token"}
+                                </CustomButton>
+                            </div>
+                        </section>
+                    )}
 
                     <div className={styles.botoes}>
                         <CustomButton typeButton={"secondary"} onClick={() => setClose()}>Cancelar</CustomButton>
