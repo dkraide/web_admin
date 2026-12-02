@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import { Menu, MenuItem, Sidebar, SubMenu } from 'react-pro-sidebar';
 import Image from 'next/image';
 import { useWindowSize } from 'rooks';
+import NotificacoesPush from '@/components/ui/NotificacoesPush';
 
 export default function SideBar({ ...props }) {
 
@@ -81,6 +82,11 @@ export default function SideBar({ ...props }) {
                 <div style={{ marginRight: 'auto' }}>
                     <a className={styles["menu-btn"]} onClick={() => { setCollapsed(!collapsed); setToggled(!toggled) }}><FontAwesomeIcon color={'var(--main)'} icon={faBars} /></a>
                 </div>
+                {isInRole(['ADMINISTRADOR', 'SUPORTE']) && (
+                    <div style={{ display: 'flex', alignItems: 'center', marginRight: '10px' }}>
+                        <NotificacoesPush className={styles["menu-btn"]} />
+                    </div>
+                )}
                 <div hidden={innerWidth <= 700} style={{ justifyContent: 'flex-end', marginRight: '10px', display: 'flex', flexDirection: 'row' }}>
                     <span style={{ marginRight: '10px' }}>Bem Vindo, <br /><b>{user.nome}</b></span>
                     <a className={styles["menu-btn"]} onClick={signOut}><FontAwesomeIcon icon={faPowerOff} color={'var(--main)'} /></a>
