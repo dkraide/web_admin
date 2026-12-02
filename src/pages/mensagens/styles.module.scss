@@ -1,0 +1,287 @@
+.container {
+    display: flex;
+    width: 100%;
+    /* Valor inicial (SSR); o index.tsx ajusta para o espaço real da tela medindo onde o container começa. */
+    height: calc(100dvh - 100px);
+    min-height: 420px;
+    background: #fff;
+    border: 1px solid #dde1e6;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* ── lista ─────────────────────────────────────────────── */
+.lista {
+    width: 340px;
+    min-width: 280px;
+    border-right: 1px solid #dde1e6;
+    display: flex;
+    flex-direction: column;
+}
+
+.listaTopo {
+    padding: 10px;
+    border-bottom: 1px solid #eef0f2;
+    display: flex;
+    flex-direction: column;
+}
+
+.listaTopoLinha {
+    display: flex;
+    gap: 6px;
+}
+
+.filtros {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px; /* o gap do .listaTopo não vale aqui: o Collapse fecha em altura 0 */
+}
+
+.botaoFiltro { position: relative; }
+
+.filtroBadge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: #e53935;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+}
+
+.listaCorpo {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.vazio {
+    padding: 24px 16px;
+    color: #888;
+    text-align: center;
+    font-size: 14px;
+}
+
+.item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    cursor: pointer;
+    border-bottom: 1px solid #f2f3f5;
+
+    &:hover { background: #f6f8fa; }
+}
+
+.itemAtivo { background: #e8f0fe !important; }
+
+.avatar {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #c9d3e0;
+    color: #34495e;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+
+    img { width: 100%; height: 100%; object-fit: cover; }
+}
+
+.itemInfo {
+    flex: 1;
+    min-width: 0;
+}
+
+.itemLinha {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.itemNome {
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.itemHora { font-size: 11px; color: #888; flex-shrink: 0; }
+
+.itemPreview {
+    font-size: 13px;
+    color: #667;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.badge {
+    background: #25d366;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 10px;
+    min-width: 20px;
+    padding: 1px 6px;
+    text-align: center;
+}
+
+/* ── conversa ──────────────────────────────────────────── */
+.conversa {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: #efeae2;
+}
+
+.conversaVazia {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #888;
+}
+
+.cabecalho {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: #f6f8fa;
+    border-bottom: 1px solid #dde1e6;
+}
+
+.cabecalhoInfo { flex: 1; min-width: 0; }
+.cabecalhoNome { font-weight: 600; }
+.cabecalhoSub { font-size: 12px; color: #667; }
+
+.mensagens {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden; /* nunca rola de lado: mídia larga é limitada na própria bolha */
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.maisAntigas { align-self: center; margin-bottom: 6px; }
+
+.bolha {
+    max-width: 70%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+
+    /* min(...): o teto em px não pode passar da largura da tela, senão estoura a bolha no celular */
+    img { max-width: min(260px, 65vw); max-height: 260px; border-radius: 6px; display: block; margin-bottom: 4px; }
+    audio { max-width: min(260px, 65vw); display: block; }
+    video { max-width: min(280px, 65vw); border-radius: 6px; display: block; }
+}
+
+.recebida { align-self: flex-start; background: #fff; }
+.enviada { align-self: flex-end; background: #d9fdd3; }
+.privada { background: #fff3cd; }
+
+.atividade {
+    align-self: center;
+    background: rgba(255, 255, 255, 0.7);
+    color: #667;
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: 10px;
+}
+
+.meta {
+    font-size: 11px;
+    color: #889;
+    text-align: right;
+    margin-top: 2px;
+}
+
+.erro { color: #c0392b; font-size: 12px; margin-top: 2px; }
+
+.anexosPendentes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 14px 0;
+    background: #f6f8fa;
+    border-top: 1px solid #dde1e6;
+}
+
+.anexoChip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 260px;
+    padding: 3px 6px;
+    background: #fff;
+    border: 1px solid #dde1e6;
+    border-radius: 6px;
+    font-size: 12px;
+
+    img { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+    small { color: #889; flex-shrink: 0; }
+    button { border: 0; background: none; color: #c0392b; padding: 0 2px; }
+}
+
+.anexoNome {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.compositor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 14px 10px;
+    background: #f6f8fa;
+    border-top: 1px solid #dde1e6;
+
+    textarea { resize: none; min-height: 38px; }
+}
+
+.ferramentas {
+    display: flex;
+    gap: 6px;
+}
+
+.linhaTexto {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+
+    textarea { flex: 1; }
+}
+
+.botaoVoltar { display: none; }
+
+/* Celular: uma tela por vez (lista OU conversa), como no WhatsApp. */
+@media (max-width: 768px) {
+    .lista { width: 100%; min-width: 0; border-right: 0; }
+    .conversa { width: 100%; }
+
+    .comConversa .lista { display: none; }
+    .container:not(.comConversa) .conversa { display: none; }
+
+    .botaoVoltar { display: inline-flex; }
+
+    .bolha { max-width: 85%; }
+}

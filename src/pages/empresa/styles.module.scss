@@ -7,3 +7,75 @@
     flex-wrap: wrap;
     gap: 10px;
 }
+
+/* filtros: recolhíveis no celular, 2 campos por linha */
+.filtroCard {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+}
+
+.filtroTopo {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.busca {
+    flex: 1;
+    min-width: 0;
+
+    input { width: 100%; min-width: 0; }
+}
+
+.filtroBtn {
+    display: none; /* no computador os filtros ficam sempre à mostra */
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid #dde1e6;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.filtroBadge {
+    margin-left: 6px;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #e53935;
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    display: inline-block;
+    text-align: center;
+}
+
+.filtroGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px 14px;
+
+    > div { min-width: 0; }
+    select, input { width: 100%; min-width: 0; }
+}
+
+.filtroRodape {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+@media (max-width: 700px) {
+    .filtroBtn { display: inline-flex; align-items: center; gap: 6px; }
+
+    .filtroGrid {
+        display: none;
+        grid-template-columns: 1fr 1fr; /* ao menos dois selects por linha */
+        gap: 10px;
+    }
+    .filtroAberto { display: grid; }
+}

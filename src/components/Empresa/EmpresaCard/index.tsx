@@ -2,6 +2,7 @@ import { Form } from 'react-bootstrap';
 import { format } from 'date-fns';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPen, faLock, faLockOpen } from '@fortawesome/free-solid-svg-icons';
+import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import IEmpresa from '@/interfaces/IEmpresa';
 import styles from './styles.module.scss';
 
@@ -14,22 +15,32 @@ const dt = (v?: Date | string) => {
 
 export type ToggleTipo = 'status' | 'geraboleto' | 'geranfse' | 'enviaemail' | 'enviasms';
 
+/** 11 dígitos viram 000.000.000-00; qualquer outra coisa volta como está. */
+const fmtCpf = (v?: string) => {
+    const d = (v || '').replace(/\D/g, '');
+    return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (v || '');
+};
+
 interface Props {
     empresa: IEmpresa;
+    /** CPF do usuário dono (não vem na lista de empresas). */
+    cpfDono?: string;
     onEdit: (id: number) => void;
     onToggle: (empresa: IEmpresa, tipo: ToggleTipo) => void;
+    onConversa?: (empresa: IEmpresa) => void;
 }
 
-function Field({ label, value, strong, color }: { label: string; value: React.ReactNode; strong?: boolean; color?: string }) {
+function Field({ label, value, strong, color, wrap }: { label: string; value: React.ReactNode; strong?: boolean; color?: string; wrap?: boolean }) {
     return (
         <div className={styles.field}>
             <span className={styles.fLabel}>{label}</span>
-            <span className={styles.fValue} style={{ fontWeight: strong ? 700 : 500, color }}>{value}</span>
+            <span className={styles.fValue}
+                style={{ fontWeight: strong ? 700 : 500, color, ...(wrap ? { whiteSpace: 'normal', wordBreak: 'break-word' } : {}) }}>{value}</span>
         </div>
     );
 }
 
-export default function EmpresaCard({ empresa, onEdit, onToggle }: Props) {
+export default function EmpresaCard({ empresa, cpfDono, onEdit, onToggle, onConversa }: Props) {
     const repasse = Math.max((empresa.valorMensal || 0) - (empresa.valorKrd || 0), 0);
 
     const switches: { label: string; tipo: ToggleTipo; on: boolean }[] = [
@@ -47,6 +58,12 @@ export default function EmpresaCard({ empresa, onEdit, onToggle }: Props) {
                 <button className={styles.editBtn} onClick={() => onEdit(empresa.id)}>
                     <FontAwesomeIcon icon={faPen} /> Editar
                 </button>
+                {onConversa && (
+                    <button className={styles.chatBtn} onClick={() => onConversa(empresa)}
+                        title="Iniciar conversa no WhatsApp">
+                        <FontAwesomeIcon icon={faWhatsapp} /> Conversa
+                    </button>
+                )}
                 <button
                     className={`${styles.statusBtn} ${empresa.statusPagamento ? styles.ativo : styles.bloqueado}`}
                     onClick={() => onToggle(empresa, 'status')}
@@ -62,7 +79,8 @@ export default function EmpresaCard({ empresa, onEdit, onToggle }: Props) {
                 <div className={styles.nome}>{empresa.nomeFantasia}</div>
                 <div className={styles.sub}>{empresa.cnpj || 'sem CNPJ'}</div>
                 <Field label="Telefone" value={empresa.telefone || '-'} />
-                <Field label="Usuário" value={empresa.usuarioDono || '-'} />
+                <Field label="Usuário / CPF" wrap
+                    value={`${empresa.usuarioDono || '-'} / ${cpfDono ? fmtCpf(cpfDono) : '-'}`} />
                 <Field label="Supervisor" value={empresa.usuarioSupervisor || <i style={{ color: '#c00' }}>sem parceiro</i>} />
                 <Field label="Versão" value={empresa.versao ?? '-'} />
             </div>

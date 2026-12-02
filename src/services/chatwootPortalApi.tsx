@@ -1,0 +1,155 @@
+import { api } from "@/services/apiClient"
+
+const BASE = '/admin/chatwoot'
+
+export interface ChatwootInbox {
+    id: number
+    nome: string
+    canal: string
+}
+
+export interface ChatwootContato {
+    id: number
+    nome: string | null
+    telefone: string | null
+    email: string | null
+    avatar: string | null
+}
+
+export interface ChatwootConversa {
+    id: number
+    inboxId: number
+    status: 'open' | 'resolved' | 'pending' | 'snoozed' | string
+    naoLidas: number
+    ultimaAtividadeEm: number
+    contato: ChatwootContato | null
+    atendenteNome: string | null
+    ultimaMensagem: string | null
+    ultimaMensagemTipo: number | null
+}
+
+export interface ChatwootConversasPagina {
+    itens: ChatwootConversa[]
+    pagina: number
+    totalTodas: number
+    totalMinhas: number
+    totalSemAtendente: number
+}
+
+export interface ChatwootAnexo {
+    id: number
+    tipo: 'image' | 'audio' | 'video' | 'file' | string
+    url: string | null
+    miniatura: string | null
+    tamanho: number | null
+    extensao: string | null
+}
+
+export interface ChatwootMensagem {
+    id: number
+    conteudo: string | null
+    /** 0 = recebida, 1 = enviada, 2 = atividade (sistema), 3 = template */
+    tipo: number
+    privada: boolean
+    criadaEm: number
+    status: string | null
+    erroEnvio: string | null
+    remetenteNome: string | null
+    remetenteTipo: string | null
+    anexos: ChatwootAnexo[]
+}
+
+export interface FaturaPortal {
+    id: number
+    empresaId: number
+    nomeFantasia: string | null
+    usuarioDono: string | null
+    whatsapp: string | null
+    tipo: 'Mensalidade' | 'Tef' | string
+    descricao: string | null
+    valor: number
+    dataEmissao: string
+    dataVencimento: string
+    isPago: boolean
+    isCancelado: boolean
+    temBoleto: boolean
+    temNfse: boolean
+    statusNfse: string | null
+    temPix: boolean
+    mesmoNumero: boolean
+    mensagemSugerida: string | null
+}
+
+export type TipoMensagemFatura = 'nova' | 'reenvio'
+export type ItemFatura = 'boleto' | 'nfse' | 'pix'
+
+export interface ResultadoItemFatura {
+    item: ItemFatura
+    ok: boolean
+    erro: string | null
+}
+
+export interface FiltroConversas {
+    status: string
+    inboxId?: number
+    atendente: string
+    q: string
+    pagina: number
+}
+
+export const chatwootPortalApi = {
+    inboxes: () =>
+        api.get<{ padraoId: number | null; inboxes: ChatwootInbox[] }>(`${BASE}/inboxes`).then(r => r.data),
+
+    conversas: (f: FiltroConversas) =>
+        api.get<ChatwootConversasPagina>(`${BASE}/conversas`, {
+            params: { status: f.status, inboxId: f.inboxId, atendente: f.atendente, q: f.q || undefined, pagina: f.pagina },
+        }).then(r => r.data),
+
+    mensagens: (conversaId: number, antesDe?: number) =>
+        api.get<ChatwootMensagem[]>(`${BASE}/conversas/${conversaId}/mensagens`, { params: { antesDe } }).then(r => r.data),
+
+    enviar: (conversaId: number, conteudo: string) =>
+        api.post(`${BASE}/conversas/${conversaId}/mensagens`, { conteudo }).then(r => r.data),
+
+    enviarAnexos: (conversaId: number, arquivos: File[], legenda: string) => {
+        const form = new FormData()
+        if (legenda) form.append('conteudo', legenda)
+        arquivos.forEach(a => form.append('arquivos', a, a.name))
+        return api.post(`${BASE}/conversas/${conversaId}/anexos`, form).then(r => r.data)
+    },
+
+    iniciar: (dados: { telefone: string; nome?: string; inboxId?: number; empresaId?: number; mensagem: string }) =>
+        api.post<{ conversaId: number; contatoId: number; cadastroAtualizado: boolean }>(`${BASE}/conversas/iniciar`, dados).then(r => r.data),
+
+    /** WhatsApp cadastrado (E.164, pode vir vazio) e nome da empresa. */
+    contatoDaEmpresa: (empresaId: number) =>
+        api.get<{ id: number; nome: string | null; whatsapp: string | null }>(`${BASE}/empresas/${empresaId}/contato`).then(r => r.data),
+
+    marcarLida: (conversaId: number) => api.post(`${BASE}/conversas/${conversaId}/lida`),
+
+    alterarStatus: (conversaId: number, status: string) =>
+        api.post(`${BASE}/conversas/${conversaId}/status`, { status }),
+
+    // ── mensagens prontas de fatura ──────────────────────
+    faturas: (p: { q?: string; telefone?: string; soEsteNumero?: boolean; pagina: number }) =>
+        api.get<{ itens: FaturaPortal[]; temMais: boolean }>(`${BASE}/faturas`, {
+            params: { q: p.q || undefined, telefone: p.telefone || undefined, soEsteNumero: p.soEsteNumero || undefined, pagina: p.pagina },
+        }).then(r => r.data),
+
+    fatura: (id: number, tipo: TipoMensagemFatura) =>
+        api.get<FaturaPortal>(`${BASE}/faturas/${id}`, { params: { tipo } }).then(r => r.data),
+
+    enviarFatura: (conversaId: number, dados: { duplicataId: number; itens: ItemFatura[]; mensagem?: string }) =>
+        api.post<{ resultados: ResultadoItemFatura[] }>(`${BASE}/conversas/${conversaId}/fatura`, dados).then(r => r.data),
+
+    /** Pix com vencimento da fatura (cobv no banco). Se já existe um ativo, devolve o mesmo. */
+    gerarPix: (duplicataId: number) =>
+        api.post<{ id: number; vencimento: string; valorTotal: number }>(`${BASE}/faturas/${duplicataId}/pix`).then(r => r.data),
+
+    // Reaproveita os endpoints do financeiro (o portal só chama; a regra continua lá).
+    gerarBoleto: (duplicataId: number) => api.post('/Boleto/CreateBoleto', null, { params: { DuplicataId: duplicataId } }),
+    emitirNfse: (duplicataId: number) => api.post(`/NFSe/${duplicataId}/Create`),
+
+    contatos: (q: string) => api.get<ChatwootContato[]>(`${BASE}/contatos`, { params: { q } }).then(r => r.data),
+}

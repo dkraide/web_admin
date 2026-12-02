@@ -1,0 +1,217 @@
+.vazio {
+    padding: 24px 16px;
+    color: #888;
+    text-align: center;
+    font-size: 14px;
+}
+
+.gravador {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.gravadorStatus {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: #444;
+}
+
+.gravadorPonto {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #e53935;
+    animation: piscar 1s infinite;
+}
+
+@keyframes piscar {
+    50% { opacity: 0.2; }
+}
+
+.videoCorpo { background: #111; padding: 0; }
+
+.videoCaixa {
+    position: relative;
+    display: flex;
+    justify-content: center;
+
+    video { width: 100%; max-height: 60vh; background: #000; }
+}
+
+.videoTempo {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 13px;
+}
+
+/* ── mensagens prontas ─────────────────────────────────── */
+.prontasLista {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pronta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    text-align: left;
+    background: #f6f8fa;
+    border: 1px solid #dde1e6;
+    border-radius: 8px;
+
+    &:hover { background: #e8f0fe; border-color: #b6c9ee; }
+
+    svg { font-size: 22px; color: #34495e; }
+    span { display: flex; flex-direction: column; }
+    small { color: #667; }
+}
+
+/* ── seleção de fatura ─────────────────────────────────── */
+.faturaBusca {
+    padding: 10px 16px;
+    background: #fff;
+    border-bottom: 1px solid #dde1e6;
+}
+
+.faturaLinha {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 100px;
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 1px solid #eef0f2;
+
+    &:hover, &:focus { background: #e8f0fe; outline: 0; }
+}
+
+.faturaPrincipal { flex: 1; min-width: 0; }
+
+.faturaEmpresa {
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.faturaSub { font-size: 13px; color: #667; }
+
+.faturaSelos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.faturaValores { text-align: right; flex-shrink: 0; }
+.faturaValor { font-size: 18px; font-weight: 700; }
+
+.selo {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 10px;
+}
+.seloVerde { background: #d9fdd3; color: #1b6e2a; }
+.seloVermelho { background: #fde0e0; color: #b3261e; }
+.seloCinza { background: #e4e6e9; color: #555; }
+.seloAzul { background: #dbe7fb; color: #1f4fa3; }
+.seloApagado { background: #f1f2f4; color: #b0b4ba; text-decoration: line-through; }
+
+/* ── escolha dos anexos ────────────────────────────────── */
+.detalhes {
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    background: #f6f8fa;
+    border: 1px solid #dde1e6;
+    border-radius: 8px;
+}
+
+.detalhesValores {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin-top: 8px;
+
+    span { display: flex; flex-direction: column; }
+    small { color: #667; }
+}
+
+.bolinhas {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 18px;
+}
+
+.bolinhaItem {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 84px;
+}
+
+.bolinha {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 2px solid #c3c9d1;
+    background: #fff;
+    color: #5b6573;
+    font-size: 28px;
+    transition: all 0.15s;
+
+    &:hover:not(:disabled) { border-color: #25a244; }
+
+    &:disabled {
+        background: #f1f2f4;
+        color: #c0c4ca;
+        border-style: dashed;
+        cursor: not-allowed;
+    }
+}
+
+.bolinhaOn {
+    background: #25a244 !important;
+    border-color: #25a244 !important;
+    color: #fff !important;
+}
+
+.bolinhaCheck {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #fff;
+    color: #25a244;
+    border: 2px solid #25a244;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.bolinhaRotulo { font-weight: 600; font-size: 14px; }

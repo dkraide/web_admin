@@ -1,0 +1,622 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
+import { AxiosError } from 'axios';
+import { toast } from 'react-toastify';
+import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
+import styles from './styles.module.scss';
+import { canSSRAuth } from '@/utils/CanSSRAuth';
+import NovaConversa from '@/components/Mensagens/NovaConversa';
+import GravadorAudio from '@/components/Mensagens/GravadorAudio';
+import GravadorVideo from '@/components/Mensagens/GravadorVideo';
+import MensagensProntas from '@/components/Mensagens/MensagensProntas';
+import SelecionarFatura from '@/components/Mensagens/SelecionarFatura';
+import SelecionarAnexoFatura from '@/components/Mensagens/SelecionarAnexoFatura';
+import {
+    chatwootPortalApi,
+    ChatwootConversa,
+    ChatwootInbox,
+    ChatwootMensagem,
+    FaturaPortal,
+    TipoMensagemFatura,
+} from '@/services/chatwootPortalApi';
+
+const POLL_CONVERSAS_MS = 8000;
+const POLL_MENSAGENS_MS = 4000;
+const TAMANHO_PAGINA = 25;
+const MAX_ARQUIVOS = 5;
+// Limite de ENTRADA (igual ao do backend). O servidor comprime vídeo/áudio e só então
+// confere os 16 MB que o WhatsApp aceita, por isso um vídeo cru do celular ainda passa aqui.
+const MAX_MB_ARQUIVO = 90;
+
+function fmtTamanho(bytes: number) {
+    return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function erroMsg(e: unknown, padrao: string) {
+    const err = e as AxiosError<any>;
+    const d = err.response?.data;
+    // erro de validação do ASP.NET: { errors: { campo: ["mensagem"] }, title }
+    const validacao = d?.errors ? (Object.values(d.errors).flat()[0] as string | undefined) : undefined;
+    return (typeof d === 'string' ? d : d?.message) || validacao || d?.title || err.message || padrao;
+}
+
+function fmtHora(unix: number) {
+    if (!unix) return '';
+    const d = new Date(unix * 1000);
+    const hoje = new Date();
+    if (d.toDateString() === hoje.toDateString())
+        return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+
+function fmtDataHora(unix: number) {
+    return new Date(unix * 1000).toLocaleString('pt-BR', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    });
+}
+
+function mesclarMensagens(atuais: ChatwootMensagem[], novas: ChatwootMensagem[]) {
+    const mapa = new Map<number, ChatwootMensagem>();
+    atuais.forEach(m => mapa.set(m.id, m));
+    novas.forEach(m => mapa.set(m.id, m));
+    return Array.from(mapa.values()).sort((a, b) => a.criadaEm - b.criadaEm || a.id - b.id);
+}
+
+function nomeContato(c: ChatwootConversa) {
+    return c.contato?.nome || c.contato?.telefone || `Conversa #${c.id}`;
+}
+
+function Avatar({ conversa }: { conversa: ChatwootConversa }) {
+    const nome = nomeContato(conversa);
+    return (
+        <div className={styles.avatar}>
+            {conversa.contato?.avatar
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={conversa.contato.avatar} alt={nome} />
+                : nome.replace(/[^\p{L}\p{N}]/gu, '').charAt(0).toUpperCase() || '?'}
+        </div>
+    );
+}
+
+function Anexo({ a }: { a: ChatwootMensagem['anexos'][number] }) {
+    if (!a.url) return null;
+    if (a.tipo === 'image')
+        // eslint-disable-next-line @next/next/no-img-element
+        return <a href={a.url} target="_blank" rel="noreferrer"><img src={a.miniatura || a.url} alt="Imagem" /></a>;
+    if (a.tipo === 'audio') return <audio controls src={a.url} />;
+    if (a.tipo === 'video') return <video controls src={a.url} />;
+    return <a href={a.url} target="_blank" rel="noreferrer">📎 Arquivo{a.extensao ? ` (.${a.extensao})` : ''}</a>;
+}
+
+export default function Mensagens() {
+    const router = useRouter();
+    // ── lista de conversas ────────────────────────────────
+    const [status, setStatus] = useState('open');
+    const [atendente, setAtendente] = useState('all');
+    const [inboxId, setInboxId] = useState<number | undefined>();
+    const [busca, setBusca] = useState('');
+    const [buscaAplicada, setBuscaAplicada] = useState('');
+    const [inboxes, setInboxes] = useState<ChatwootInbox[]>([]);
+    const [conversas, setConversas] = useState<ChatwootConversa[]>([]);
+    const [pagina, setPagina] = useState(1);
+    const [temMais, setTemMais] = useState(false);
+    const [carregandoLista, setCarregandoLista] = useState(true);
+
+    // Altura = tudo o que sobra da tela abaixo do ponto onde o container começa, encostando no fim da janela
+    // (navbar, margens e a barra do navegador do celular variam; chutar um valor em CSS deixa sobra).
+    const containerRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        function ajustarAltura() {
+            const el = containerRef.current;
+            if (!el) return;
+            const topo = el.getBoundingClientRect().top + window.scrollY;
+            el.style.height = `${Math.max(420, Math.floor(window.innerHeight - topo))}px`;
+        }
+        ajustarAltura();
+        window.addEventListener('resize', ajustarAltura);
+        window.addEventListener('orientationchange', ajustarAltura);
+        return () => {
+            window.removeEventListener('resize', ajustarAltura);
+            window.removeEventListener('orientationchange', ajustarAltura);
+        };
+    }, []);
+
+    // Filtros recolhidos por padrão (ocupam muito espaço, principalmente no celular).
+    // O selo no botão conta quantos filtros diferem do padrão.
+    const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+    const filtrosAtivos = (status !== 'open' ? 1 : 0) + (atendente !== 'all' ? 1 : 0) + (inboxId ? 1 : 0);
+
+    // ── conversa aberta ───────────────────────────────────
+    const [selecionadaId, setSelecionadaId] = useState<number | null>(null);
+    const [mensagens, setMensagens] = useState<ChatwootMensagem[]>([]);
+    const [carregandoMsgs, setCarregandoMsgs] = useState(false);
+    const [temMaisAntigas, setTemMaisAntigas] = useState(false);
+    const [carregandoAntigas, setCarregandoAntigas] = useState(false);
+    const [texto, setTexto] = useState('');
+    const [enviando, setEnviando] = useState(false);
+    const [arquivos, setArquivos] = useState<File[]>([]);
+    const inputArquivoRef = useRef<HTMLInputElement>(null);
+    // mensagens prontas: lista -> escolha da fatura -> escolha dos anexos
+    const [prontasAberto, setProntasAberto] = useState(false);
+    const [tipoPronta, setTipoPronta] = useState<TipoMensagemFatura>('nova');
+    const [seletorFaturaAberto, setSeletorFaturaAberto] = useState(false);
+    const [faturaEscolhida, setFaturaEscolhida] = useState<FaturaPortal | null>(null);
+    const [anexoFaturaAberto, setAnexoFaturaAberto] = useState(false);
+    const [gravandoAudio, setGravandoAudio] = useState(false);
+    const [gravandoVideo, setGravandoVideo] = useState(false);
+
+    // ── nova conversa ─────────────────────────────────────
+    const [novaAberta, setNovaAberta] = useState(false);
+
+    // campo de texto de uma linha que cresce com o conteúdo (até ~5 linhas)
+    const campoTextoRef = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+        const el = campoTextoRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+    }, [texto, selecionadaId, gravandoAudio]);
+
+    // miniaturas das imagens pendentes (revogadas ao trocar a lista, para não vazar memória)
+    const [previews, setPreviews] = useState<string[]>([]);
+    useEffect(() => {
+        const urls = arquivos.map(f => (f.type.startsWith('image/') ? URL.createObjectURL(f) : ''));
+        setPreviews(urls);
+        return () => urls.forEach(u => u && URL.revokeObjectURL(u));
+    }, [arquivos]);
+
+    const selecionadaRef = useRef<number | null>(null);
+    const fimRef = useRef<HTMLDivElement>(null);
+    const rolarParaFim = useRef(true);
+    selecionadaRef.current = selecionadaId;
+
+    const selecionada = useMemo(
+        () => conversas.find(c => c.id === selecionadaId) || null,
+        [conversas, selecionadaId]);
+
+    // ── inboxes ───────────────────────────────────────────
+    useEffect(() => {
+        chatwootPortalApi.inboxes()
+            .then(r => {
+                setInboxes(r.inboxes);
+            })
+            .catch(e => toast.error(erroMsg(e, 'Erro ao carregar as caixas de entrada.')));
+    }, []);
+
+    // ── busca com debounce ────────────────────────────────
+    useEffect(() => {
+        const t = setTimeout(() => setBuscaAplicada(busca.trim()), 500);
+        return () => clearTimeout(t);
+    }, [busca]);
+
+    // ── lista: primeira página (e polling) ────────────────
+    const carregarPrimeiraPagina = useCallback(async (silencioso: boolean) => {
+        if (!silencioso) setCarregandoLista(true);
+        try {
+            const r = await chatwootPortalApi.conversas({ status, inboxId, atendente, q: buscaAplicada, pagina: 1 });
+            setConversas(atuais => {
+                if (!silencioso) return r.itens;
+                // mantém o que já foi paginado e atualiza o que veio de novo
+                const mapa = new Map<number, ChatwootConversa>();
+                atuais.forEach(c => mapa.set(c.id, c));
+                r.itens.forEach(c => mapa.set(c.id, c));
+                return Array.from(mapa.values()).sort((a, b) => b.ultimaAtividadeEm - a.ultimaAtividadeEm);
+            });
+            if (!silencioso) { setPagina(1); setTemMais(r.itens.length >= TAMANHO_PAGINA); }
+        } catch (e) {
+            if (!silencioso) toast.error(erroMsg(e, 'Erro ao carregar as conversas.'));
+        } finally {
+            if (!silencioso) setCarregandoLista(false);
+        }
+    }, [status, inboxId, atendente, buscaAplicada]);
+
+    useEffect(() => { carregarPrimeiraPagina(false); }, [carregarPrimeiraPagina]);
+
+    useEffect(() => {
+        const t = setInterval(() => carregarPrimeiraPagina(true), POLL_CONVERSAS_MS);
+        return () => clearInterval(t);
+    }, [carregarPrimeiraPagina]);
+
+    async function carregarMais() {
+        const proxima = pagina + 1;
+        try {
+            const r = await chatwootPortalApi.conversas({ status, inboxId, atendente, q: buscaAplicada, pagina: proxima });
+            setConversas(atuais => {
+                const ids = new Set(atuais.map(c => c.id));
+                return [...atuais, ...r.itens.filter(c => !ids.has(c.id))];
+            });
+            setPagina(proxima);
+            setTemMais(r.itens.length >= TAMANHO_PAGINA);
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao carregar mais conversas.'));
+        }
+    }
+
+    // ── mensagens da conversa aberta ──────────────────────
+    useEffect(() => {
+        setMensagens([]);
+        setTemMaisAntigas(false);
+        setArquivos([]);
+        setGravandoAudio(false);
+        setGravandoVideo(false);
+        setProntasAberto(false);
+        setSeletorFaturaAberto(false);
+        setAnexoFaturaAberto(false);
+        if (selecionadaId == null) return;
+
+        let cancelado = false;
+        rolarParaFim.current = true;
+        setCarregandoMsgs(true);
+        chatwootPortalApi.mensagens(selecionadaId)
+            .then(msgs => {
+                if (cancelado) return;
+                setMensagens(msgs);
+                setTemMaisAntigas(msgs.length >= 20);
+            })
+            .catch(e => toast.error(erroMsg(e, 'Erro ao carregar as mensagens.')))
+            .finally(() => !cancelado && setCarregandoMsgs(false));
+        chatwootPortalApi.marcarLida(selecionadaId).catch(() => { /* não crítico */ });
+
+        const t = setInterval(() => {
+            chatwootPortalApi.mensagens(selecionadaId)
+                .then(msgs => {
+                    if (selecionadaRef.current !== selecionadaId) return;
+                    setMensagens(atuais => {
+                        const chegouRecebida = msgs.some(m => m.tipo === 0 && !atuais.some(a => a.id === m.id));
+                        if (chegouRecebida) chatwootPortalApi.marcarLida(selecionadaId).catch(() => { });
+                        return mesclarMensagens(atuais, msgs);
+                    });
+                })
+                .catch(() => { /* polling silencioso */ });
+        }, POLL_MENSAGENS_MS);
+
+        return () => { cancelado = true; clearInterval(t); };
+    }, [selecionadaId]);
+
+    // rola para o fim quando chegam mensagens novas (ou ao abrir a conversa)
+    const ultimaMsgId = mensagens.length ? mensagens[mensagens.length - 1].id : 0;
+    useEffect(() => {
+        if (rolarParaFim.current) fimRef.current?.scrollIntoView({ block: 'end' });
+    }, [ultimaMsgId, carregandoMsgs]);
+
+    function aoRolar(e: React.UIEvent<HTMLDivElement>) {
+        const el = e.currentTarget;
+        rolarParaFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    }
+
+    async function carregarAntigas() {
+        if (selecionadaId == null || !mensagens.length) return;
+        setCarregandoAntigas(true);
+        rolarParaFim.current = false;
+        try {
+            const antigas = await chatwootPortalApi.mensagens(selecionadaId, mensagens[0].id);
+            setMensagens(atuais => mesclarMensagens(atuais, antigas));
+            setTemMaisAntigas(antigas.length >= 20);
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao carregar mensagens anteriores.'));
+        } finally {
+            setCarregandoAntigas(false);
+        }
+    }
+
+    // ── ações ─────────────────────────────────────────────
+    function abrirConversa(c: ChatwootConversa) {
+        setSelecionadaId(c.id);
+        setConversas(atuais => atuais.map(x => x.id === c.id ? { ...x, naoLidas: 0 } : x));
+    }
+
+    function adicionarArquivos(novos: File[]) {
+        if (!novos.length) return;
+        const grande = novos.find(f => f.size > MAX_MB_ARQUIVO * 1024 * 1024);
+        if (grande) {
+            toast.warn(`“${grande.name}” passa de ${MAX_MB_ARQUIVO} MB.`);
+            novos = novos.filter(f => f !== grande);
+        }
+        setArquivos(atuais => {
+            const todos = [...atuais, ...novos];
+            if (todos.length > MAX_ARQUIVOS) toast.warn(`Máximo de ${MAX_ARQUIVOS} arquivos por envio.`);
+            return todos.slice(0, MAX_ARQUIVOS);
+        });
+    }
+
+    function aoColar(e: React.ClipboardEvent) {
+        const files = Array.from(e.clipboardData.files);
+        if (files.length) { e.preventDefault(); adicionarArquivos(files); }
+    }
+
+    /** Depois de enviar uma fatura: traz as mensagens novas e atualiza a lista. */
+    async function recarregarAposFatura() {
+        if (selecionadaId == null) return;
+        rolarParaFim.current = true;
+        try {
+            const msgs = await chatwootPortalApi.mensagens(selecionadaId);
+            setMensagens(atuais => mesclarMensagens(atuais, msgs));
+        } catch { /* o polling alcança */ }
+        carregarPrimeiraPagina(true);
+    }
+
+    /** Envia o áudio gravado na hora (como nota de voz), sem passar pela lista de anexos. */
+    async function enviarAudio(arquivo: File) {
+        if (selecionadaId == null) { setGravandoAudio(false); return; }
+        setEnviando(true);
+        try {
+            await chatwootPortalApi.enviarAnexos(selecionadaId, [arquivo], '');
+            setGravandoAudio(false);
+            rolarParaFim.current = true;
+            const msgs = await chatwootPortalApi.mensagens(selecionadaId);
+            setMensagens(atuais => mesclarMensagens(atuais, msgs));
+            carregarPrimeiraPagina(true);
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao enviar o áudio.'));
+            setGravandoAudio(false);
+        } finally {
+            setEnviando(false);
+        }
+    }
+
+    async function enviar() {
+        const conteudo = texto.trim();
+        if ((!conteudo && arquivos.length === 0) || selecionadaId == null || enviando) return;
+        setEnviando(true);
+        try {
+            if (arquivos.length) {
+                await chatwootPortalApi.enviarAnexos(selecionadaId, arquivos, conteudo);
+                setArquivos([]);
+            } else {
+                await chatwootPortalApi.enviar(selecionadaId, conteudo);
+            }
+            setTexto('');
+            rolarParaFim.current = true;
+            const msgs = await chatwootPortalApi.mensagens(selecionadaId);
+            setMensagens(atuais => mesclarMensagens(atuais, msgs));
+            carregarPrimeiraPagina(true);
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao enviar a mensagem.'));
+        } finally {
+            setEnviando(false);
+        }
+    }
+
+    async function alternarStatus() {
+        if (!selecionada) return;
+        const novo = selecionada.status === 'resolved' ? 'open' : 'resolved';
+        try {
+            await chatwootPortalApi.alterarStatus(selecionada.id, novo);
+            setConversas(atuais => atuais.map(x => x.id === selecionada.id ? { ...x, status: novo } : x));
+            toast.success(novo === 'resolved' ? 'Conversa resolvida.' : 'Conversa reaberta.');
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao alterar o status.'));
+        }
+    }
+
+    /** Nova conversa enviada: mostra a conversa (pode estar fora do filtro atual, então zera os filtros). */
+    async function aoCriarConversa(conversaId: number) {
+        setStatus('all'); setAtendente('all'); setInboxId(undefined); setBusca('');
+        await carregarPrimeiraPagina(false);
+        setSelecionadaId(conversaId);
+    }
+
+    // Vindo de outra tela (ex.: /empresa -> "Conversa"): abre direto a conversa de ?conversa=ID
+    useEffect(() => {
+        if (!router.isReady) return;
+        const id = Number(Array.isArray(router.query.conversa) ? router.query.conversa[0] : router.query.conversa);
+        if (!id) return;
+        router.replace('/mensagens', undefined, { shallow: true });
+        aoCriarConversa(id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [router.isReady, router.query.conversa]);
+
+    // ── render ────────────────────────────────────────────
+    return (
+        <div ref={containerRef} className={`${styles.container} ${selecionada ? styles.comConversa : ''}`}>
+            <aside className={styles.lista}>
+                <div className={styles.listaTopo}>
+                    <div className={styles.listaTopoLinha}>
+                        <Form.Control size="sm" placeholder="Buscar nome, telefone ou mensagem"
+                            value={busca} onChange={e => setBusca(e.target.value)} />
+                        <Button size="sm" variant={filtrosAbertos ? 'secondary' : 'outline-secondary'}
+                            title="Filtros" aria-expanded={filtrosAbertos}
+                            className={styles.botaoFiltro}
+                            onClick={() => setFiltrosAbertos(v => !v)}>
+                            <FontAwesomeIcon icon={faSliders} />
+                            {filtrosAtivos > 0 && <span className={styles.filtroBadge}>{filtrosAtivos}</span>}
+                        </Button>
+                        <Button size="sm" variant="dark" title="Nova conversa" onClick={() => setNovaAberta(true)}>
+                            <FontAwesomeIcon icon={faPlus} />
+                        </Button>
+                    </div>
+                    <Collapse in={filtrosAbertos}>
+                        <div>
+                            <div className={styles.filtros}>
+                                <div className={styles.listaTopoLinha}>
+                                    <Form.Select size="sm" value={status} onChange={e => setStatus(e.target.value)}>
+                                        <option value="open">Abertas</option>
+                                        <option value="pending">Pendentes</option>
+                                        <option value="snoozed">Adiadas</option>
+                                        <option value="resolved">Resolvidas</option>
+                                        <option value="all">Todas</option>
+                                    </Form.Select>
+                                    <Form.Select size="sm" value={atendente} onChange={e => setAtendente(e.target.value)}>
+                                        <option value="all">Todos</option>
+                                        <option value="me">Minhas</option>
+                                        <option value="unassigned">Sem atendente</option>
+                                        <option value="assigned">Com atendente</option>
+                                    </Form.Select>
+                                </div>
+                                {inboxes.length > 1 && (
+                                    <Form.Select size="sm" value={inboxId ?? ''}
+                                        onChange={e => setInboxId(e.target.value ? Number(e.target.value) : undefined)}>
+                                        <option value="">Todas as caixas</option>
+                                        {inboxes.map(i => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                                    </Form.Select>
+                                )}
+                            </div>
+                        </div>
+                    </Collapse>
+                </div>
+
+                <div className={styles.listaCorpo}>
+                    {carregandoLista && <div className={styles.vazio}><Spinner size="sm" /> Carregando…</div>}
+                    {!carregandoLista && conversas.length === 0 && (
+                        <div className={styles.vazio}>Nenhuma conversa encontrada.</div>
+                    )}
+                    {conversas.map(c => (
+                        <div key={c.id}
+                            className={`${styles.item} ${c.id === selecionadaId ? styles.itemAtivo : ''}`}
+                            onClick={() => abrirConversa(c)}>
+                            <Avatar conversa={c} />
+                            <div className={styles.itemInfo}>
+                                <div className={styles.itemLinha}>
+                                    <span className={styles.itemNome}>{nomeContato(c)}</span>
+                                    <span className={styles.itemHora}>{fmtHora(c.ultimaAtividadeEm)}</span>
+                                </div>
+                                <div className={styles.itemLinha}>
+                                    <span className={styles.itemPreview}>
+                                        {c.ultimaMensagemTipo === 1 ? 'Você: ' : ''}{c.ultimaMensagem || '—'}
+                                    </span>
+                                    {c.naoLidas > 0 && <span className={styles.badge}>{c.naoLidas}</span>}
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                    {temMais && !carregandoLista && (
+                        <div className={styles.vazio}>
+                            <Button size="sm" variant="outline-secondary" onClick={carregarMais}>Carregar mais</Button>
+                        </div>
+                    )}
+                </div>
+            </aside>
+
+            <section className={styles.conversa}>
+                {!selecionada ? (
+                    <div className={styles.conversaVazia}>Selecione uma conversa ou inicie uma nova.</div>
+                ) : (
+                    <>
+                        <div className={styles.cabecalho}>
+                            <Button size="sm" variant="light" className={styles.botaoVoltar}
+                                title="Voltar para a lista" aria-label="Voltar para a lista"
+                                onClick={() => setSelecionadaId(null)}>
+                                <FontAwesomeIcon icon={faArrowLeft} />
+                            </Button>
+                            <Avatar conversa={selecionada} />
+                            <div className={styles.cabecalhoInfo}>
+                                <div className={styles.cabecalhoNome}>{nomeContato(selecionada)}</div>
+                                <div className={styles.cabecalhoSub}>
+                                    {selecionada.contato?.telefone}
+                                    {selecionada.atendenteNome ? ` · Atendente: ${selecionada.atendenteNome}` : ''}
+                                </div>
+                            </div>
+                            <Button size="sm" variant={selecionada.status === 'resolved' ? 'outline-secondary' : 'outline-success'}
+                                onClick={alternarStatus}>
+                                <FontAwesomeIcon icon={selecionada.status === 'resolved' ? faRotateLeft : faCheck} />{' '}
+                                {selecionada.status === 'resolved' ? 'Reabrir' : 'Resolver'}
+                            </Button>
+                        </div>
+
+                        <div className={styles.mensagens} onScroll={aoRolar}>
+                            {carregandoMsgs && <div className={styles.vazio}><Spinner size="sm" /> Carregando…</div>}
+                            {temMaisAntigas && !carregandoMsgs && (
+                                <Button size="sm" variant="light" className={styles.maisAntigas}
+                                    disabled={carregandoAntigas} onClick={carregarAntigas}>
+                                    {carregandoAntigas ? <Spinner size="sm" /> : 'Carregar mensagens anteriores'}
+                                </Button>
+                            )}
+                            {mensagens.map(m => {
+                                if (m.tipo === 2)
+                                    return <div key={m.id} className={styles.atividade}>{m.conteudo}</div>;
+                                const classe = m.privada ? styles.privada : m.tipo === 0 ? styles.recebida : styles.enviada;
+                                return (
+                                    <div key={m.id} className={`${styles.bolha} ${classe}`}>
+                                        {m.privada && <div className={styles.meta}>Nota privada</div>}
+                                        {m.anexos.map(a => <Anexo key={a.id} a={a} />)}
+                                        {m.conteudo}
+                                        {m.erroEnvio && <div className={styles.erro}>Falha no envio: {m.erroEnvio}</div>}
+                                        <div className={styles.meta}>{fmtDataHora(m.criadaEm)}</div>
+                                    </div>
+                                );
+                            })}
+                            <div ref={fimRef} />
+                        </div>
+
+                        {arquivos.length > 0 && (
+                            <div className={styles.anexosPendentes}>
+                                {arquivos.map((f, i) => (
+                                    <span key={`${f.name}-${i}`} className={styles.anexoChip} title={f.name}>
+                                        {f.type.startsWith('image/')
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            ? <img src={previews[i]} alt="" />
+                                            : '📎'}
+                                        <span className={styles.anexoNome}>{f.name}</span>
+                                        <small>{fmtTamanho(f.size)}</small>
+                                        <button type="button" disabled={enviando} aria-label="Remover arquivo"
+                                            onClick={() => setArquivos(a => a.filter((_, j) => j !== i))}>
+                                            <FontAwesomeIcon icon={faXmark} />
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        <div className={styles.compositor}>
+                            {gravandoAudio ? (
+                                <GravadorAudio enviando={enviando} onPronto={enviarAudio} onCancelar={() => setGravandoAudio(false)} />
+                            ) : (
+                                <>
+                                    <input ref={inputArquivoRef} type="file" multiple hidden
+                                        onChange={e => { adicionarArquivos(Array.from(e.target.files || [])); e.target.value = ''; }} />
+                                    <div className={styles.ferramentas}>
+                                        <Button size="sm" variant="outline-secondary" title="Anexar arquivo" disabled={enviando}
+                                            onClick={() => inputArquivoRef.current?.click()}>
+                                            <FontAwesomeIcon icon={faPaperclip} />
+                                        </Button>
+                                        <Button size="sm" variant="outline-secondary" title="Gravar vídeo" disabled={enviando}
+                                            onClick={() => setGravandoVideo(true)}>
+                                            <FontAwesomeIcon icon={faVideo} />
+                                        </Button>
+                                        <Button size="sm" variant="outline-secondary" title="Gravar áudio" disabled={enviando}
+                                            onClick={() => setGravandoAudio(true)}>
+                                            <FontAwesomeIcon icon={faMicrophone} />
+                                        </Button>
+                                        <Button size="sm" variant="outline-secondary" title="Mensagens prontas" disabled={enviando}
+                                            onClick={() => setProntasAberto(true)}>
+                                            <FontAwesomeIcon icon={faPlus} />
+                                        </Button>
+                                    </div>
+                                    <div className={styles.linhaTexto}>
+                                        <Form.Control as="textarea" rows={1} ref={campoTextoRef}
+                                            placeholder={arquivos.length ? 'Legenda (opcional)' : 'Digite a mensagem'}
+                                            value={texto} onChange={e => setTexto(e.target.value)} onPaste={aoColar}
+                                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }} />
+                                        <Button variant="success" disabled={enviando || (!texto.trim() && arquivos.length === 0)} onClick={enviar} title="Enviar (Enter)">
+                                            {enviando ? <Spinner size="sm" /> : <FontAwesomeIcon icon={faPaperPlane} />}
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </>
+                )}
+            </section>
+
+            <MensagensProntas show={prontasAberto} onClose={() => setProntasAberto(false)}
+                onEscolher={tipo => { setTipoPronta(tipo); setProntasAberto(false); setSeletorFaturaAberto(true); }} />
+
+            <SelecionarFatura show={seletorFaturaAberto} tipo={tipoPronta} telefone={selecionada?.contato?.telefone}
+                onClose={() => setSeletorFaturaAberto(false)}
+                onSelecionar={f => { setFaturaEscolhida(f); setSeletorFaturaAberto(false); setAnexoFaturaAberto(true); }} />
+
+            <SelecionarAnexoFatura show={anexoFaturaAberto} tipo={tipoPronta} fatura={faturaEscolhida}
+                conversaId={selecionadaId} onClose={() => setAnexoFaturaAberto(false)}
+                onVoltar={() => { setAnexoFaturaAberto(false); setSeletorFaturaAberto(true); }}
+                onEnviado={recarregarAposFatura} />
+
+            <GravadorVideo show={gravandoVideo} onClose={() => setGravandoVideo(false)}
+                onUsar={arq => adicionarArquivos([arq])} />
+
+            <NovaConversa show={novaAberta} onClose={() => setNovaAberta(false)} onCriada={aoCriarConversa} />
+        </div>
+    );
+}
+
+export const getServerSideProps = canSSRAuth(['ADMINISTRADOR', 'SUPORTE']);
