@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Modal } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCircle, faStop, faRotateLeft, faCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCircle, faStop, faRotateLeft, faCheck, faCameraRotate } from '@fortawesome/free-solid-svg-icons';
 import { toast } from 'react-toastify';
 import styles from './styles.module.scss';
 import { escolherMime, fmtDuracao, mensagemErroMidia, MIMES_VIDEO, montarArquivo, pararStream } from './midia';
@@ -18,12 +18,14 @@ interface Props {
 }
 
 type Fase = 'iniciando' | 'previa' | 'gravando' | 'revisao';
+type Lado = 'environment' | 'user';
 
 export default function GravadorVideo({ show, onClose, onUsar }: Props) {
     const [fase, setFase] = useState<Fase>('iniciando');
     const [segundos, setSegundos] = useState(0);
     const [arquivo, setArquivo] = useState<File | null>(null);
     const [urlRevisao, setUrlRevisao] = useState<string | null>(null);
+    const [ladoCamera, setLadoCamera] = useState<Lado>('environment');
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -46,7 +48,10 @@ export default function GravadorVideo({ show, onClose, onUsar }: Props) {
         recorderRef.current = null;
     }
 
-    async function abrirCamera() {
+    async function abrirCamera(lado: Lado = 'environment') {
+        pararStream(streamRef.current);
+        streamRef.current = null;
+        setLadoCamera(lado);
         setFase('iniciando');
         setSegundos(0);
         setArquivo(null);
@@ -59,7 +64,8 @@ export default function GravadorVideo({ show, onClose, onUsar }: Props) {
             const stream = await navigator.mediaDevices.getUserMedia({
                 // Resolução moderada já na origem: menos bytes para subir pela rede do celular
                 // (o servidor ainda recomprime para caber no limite do WhatsApp).
-                video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } },
+                // 'ideal' (e não 'exact'): no celular abre a traseira; no PC, sem traseira, usa a webcam.
+                video: { facingMode: { ideal: lado }, width: { ideal: 960 }, height: { ideal: 540 } },
                 audio: true,
             });
             streamRef.current = stream;
@@ -162,7 +168,13 @@ export default function GravadorVideo({ show, onClose, onUsar }: Props) {
             </Modal.Body>
             <Modal.Footer>
                 {fase === 'previa' && (
-                    <Button variant="danger" onClick={gravar}><FontAwesomeIcon icon={faCircle} /> Gravar</Button>
+                    <>
+                        <Button variant="outline-secondary" title="Trocar câmera"
+                            onClick={() => abrirCamera(ladoCamera === 'environment' ? 'user' : 'environment')}>
+                            <FontAwesomeIcon icon={faCameraRotate} /> Virar
+                        </Button>
+                        <Button variant="danger" onClick={gravar}><FontAwesomeIcon icon={faCircle} /> Gravar</Button>
+                    </>
                 )}
                 {fase === 'gravando' && (
                     <Button variant="dark" onClick={pararGravacao}><FontAwesomeIcon icon={faStop} /> Parar</Button>
