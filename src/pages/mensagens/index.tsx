@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { toast } from 'react-toastify';
 import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
+import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey } from '@fortawesome/free-solid-svg-icons';
 import styles from './styles.module.scss';
 import { canSSRAuth } from '@/utils/CanSSRAuth';
 import NovaConversa from '@/components/Mensagens/NovaConversa';
@@ -13,6 +13,8 @@ import GravadorVideo from '@/components/Mensagens/GravadorVideo';
 import MensagensProntas from '@/components/Mensagens/MensagensProntas';
 import SelecionarFatura from '@/components/Mensagens/SelecionarFatura';
 import SelecionarAnexoFatura from '@/components/Mensagens/SelecionarAnexoFatura';
+import FaturasAtrasadas from '@/components/Mensagens/FaturasAtrasadas';
+import MeuTokenChatwoot from '@/components/Mensagens/MeuTokenChatwoot';
 import {
     chatwootPortalApi,
     ChatwootConversa,
@@ -144,11 +146,13 @@ export default function Mensagens() {
     const [seletorFaturaAberto, setSeletorFaturaAberto] = useState(false);
     const [faturaEscolhida, setFaturaEscolhida] = useState<FaturaPortal | null>(null);
     const [anexoFaturaAberto, setAnexoFaturaAberto] = useState(false);
+    const [atrasadasAberto, setAtrasadasAberto] = useState(false);
     const [gravandoAudio, setGravandoAudio] = useState(false);
     const [gravandoVideo, setGravandoVideo] = useState(false);
 
     // ── nova conversa ─────────────────────────────────────
     const [novaAberta, setNovaAberta] = useState(false);
+    const [tokenAberto, setTokenAberto] = useState(false);
 
     // campo de texto de uma linha que cresce com o conteúdo (até ~5 linhas)
     const campoTextoRef = useRef<HTMLTextAreaElement>(null);
@@ -423,6 +427,10 @@ export default function Mensagens() {
                             <FontAwesomeIcon icon={faSliders} />
                             {filtrosAtivos > 0 && <span className={styles.filtroBadge}>{filtrosAtivos}</span>}
                         </Button>
+                        <Button size="sm" variant="outline-secondary" title="Meu token do Chatwoot (remetente das mensagens)"
+                            onClick={() => setTokenAberto(true)}>
+                            <FontAwesomeIcon icon={faKey} />
+                        </Button>
                         <Button size="sm" variant="dark" title="Nova conversa" onClick={() => setNovaAberta(true)}>
                             <FontAwesomeIcon icon={faPlus} />
                         </Button>
@@ -600,7 +608,11 @@ export default function Mensagens() {
             </section>
 
             <MensagensProntas show={prontasAberto} onClose={() => setProntasAberto(false)}
-                onEscolher={tipo => { setTipoPronta(tipo); setProntasAberto(false); setSeletorFaturaAberto(true); }} />
+                onEscolher={tipo => { setTipoPronta(tipo); setProntasAberto(false); setSeletorFaturaAberto(true); }}
+                onAtrasadas={() => { setProntasAberto(false); setAtrasadasAberto(true); }} />
+
+            <FaturasAtrasadas show={atrasadasAberto} conversaId={selecionadaId}
+                onClose={() => setAtrasadasAberto(false)} onEnviado={recarregarAposFatura} />
 
             <SelecionarFatura show={seletorFaturaAberto} tipo={tipoPronta} telefone={selecionada?.contato?.telefone}
                 onClose={() => setSeletorFaturaAberto(false)}
@@ -613,6 +625,8 @@ export default function Mensagens() {
 
             <GravadorVideo show={gravandoVideo} onClose={() => setGravandoVideo(false)}
                 onUsar={arq => adicionarArquivos([arq])} />
+
+            <MeuTokenChatwoot show={tokenAberto} onClose={() => setTokenAberto(false)} />
 
             <NovaConversa show={novaAberta} onClose={() => setNovaAberta(false)} onCriada={aoCriarConversa} />
         </div>

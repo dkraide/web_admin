@@ -80,6 +80,22 @@ export interface FaturaPortal {
     mensagemSugerida: string | null
 }
 
+export interface FaturasAtrasadasResposta {
+    empresaId: number
+    nomeFantasia: string | null
+    itens: FaturaPortal[]
+    total: number
+    mensagemSugerida: string | null
+}
+
+export interface MeuTokenChatwoot {
+    configurado: boolean
+    /** false = o token cadastrado foi recusado pelo Chatwoot (revogado ou de outra conta). */
+    valido?: boolean
+    /** Nome do dono do token no Chatwoot. */
+    nome?: string | null
+}
+
 export type TipoMensagemFatura = 'nova' | 'reenvio'
 export type ItemFatura = 'boleto' | 'nfse' | 'pix'
 
@@ -126,6 +142,11 @@ export const chatwootPortalApi = {
     contatoDaEmpresa: (empresaId: number) =>
         api.get<{ id: number; nome: string | null; whatsapp: string | null }>(`${BASE}/empresas/${empresaId}/contato`).then(r => r.data),
 
+    // ── remetente: token pessoal do atendente (o token nunca volta do servidor) ──
+    meuToken: () => api.get<MeuTokenChatwoot>(`${BASE}/meu-token`).then(r => r.data),
+    salvarMeuToken: (token: string) => api.put<MeuTokenChatwoot>(`${BASE}/meu-token`, { token }).then(r => r.data),
+    removerMeuToken: () => api.delete<MeuTokenChatwoot>(`${BASE}/meu-token`).then(r => r.data),
+
     marcarLida: (conversaId: number) => api.post(`${BASE}/conversas/${conversaId}/lida`),
 
     alterarStatus: (conversaId: number, status: string) =>
@@ -139,6 +160,10 @@ export const chatwootPortalApi = {
 
     fatura: (id: number, tipo: TipoMensagemFatura) =>
         api.get<FaturaPortal>(`${BASE}/faturas/${id}`, { params: { tipo } }).then(r => r.data),
+
+    /** Faturas vencidas (não pagas, não canceladas) de uma empresa, com total e texto de cobrança sugerido. */
+    faturasAtrasadas: (empresaId: number) =>
+        api.get<FaturasAtrasadasResposta>(`${BASE}/faturas/atrasadas`, { params: { empresaId } }).then(r => r.data),
 
     enviarFatura: (conversaId: number, dados: { duplicataId: number; itens: ItemFatura[]; mensagem?: string }) =>
         api.post<{ resultados: ResultadoItemFatura[] }>(`${BASE}/conversas/${conversaId}/fatura`, dados).then(r => r.data),

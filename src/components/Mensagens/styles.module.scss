@@ -133,6 +133,7 @@
 .seloVerde { background: #d9fdd3; color: #1b6e2a; }
 .seloVermelho { background: #fde0e0; color: #b3261e; }
 .seloCinza { background: #e4e6e9; color: #555; }
+.seloAmarelo { background: #fff2cc; color: #8a5a00; }
 .seloAzul { background: #dbe7fb; color: #1f4fa3; }
 .seloApagado { background: #f1f2f4; color: #b0b4ba; text-decoration: line-through; }
 
@@ -215,3 +216,13 @@
 }
 
 .bolinhaRotulo { font-weight: 600; font-size: 14px; }
+
+/* ── faturas atrasadas ─────────────────────────────────── */
+.atrasadaLinha {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 4px;
+    border-bottom: 1px solid #eef0f2;
+}
