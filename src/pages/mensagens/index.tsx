@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { toast } from 'react-toastify';
 import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey } from '@fortawesome/free-solid-svg-icons';
+import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt } from '@fortawesome/free-solid-svg-icons';
 import styles from './styles.module.scss';
 import { canSSRAuth } from '@/utils/CanSSRAuth';
 import NovaConversa from '@/components/Mensagens/NovaConversa';
@@ -15,8 +15,12 @@ import SelecionarFatura from '@/components/Mensagens/SelecionarFatura';
 import SelecionarAnexoFatura from '@/components/Mensagens/SelecionarAnexoFatura';
 import FaturasAtrasadas from '@/components/Mensagens/FaturasAtrasadas';
 import MeuTokenChatwoot from '@/components/Mensagens/MeuTokenChatwoot';
+import AssociarEmpresa from '@/components/Mensagens/AssociarEmpresa';
+import PainelEmpresa from '@/components/Mensagens/PainelEmpresa';
+import ModelosMensagem from '@/components/Mensagens/ModelosMensagem';
 import {
     chatwootPortalApi,
+    EmpresaVinculo,
     ChatwootConversa,
     ChatwootInbox,
     ChatwootMensagem,
@@ -82,11 +86,12 @@ function Avatar({ conversa }: { conversa: ChatwootConversa }) {
     );
 }
 
-function Anexo({ a }: { a: ChatwootMensagem['anexos'][number] }) {
+function Anexo({ a, onImagem }: { a: ChatwootMensagem['anexos'][number]; onImagem: (url: string) => void }) {
     if (!a.url) return null;
     if (a.tipo === 'image')
+        // Abre ampliada aqui mesmo (modal), sem mandar para outra aba.
         // eslint-disable-next-line @next/next/no-img-element
-        return <a href={a.url} target="_blank" rel="noreferrer"><img src={a.miniatura || a.url} alt="Imagem" /></a>;
+        return <img src={a.miniatura || a.url} alt="Imagem" style={{ cursor: 'zoom-in' }} onClick={() => onImagem(a.url!)} />;
     if (a.tipo === 'audio') return <audio controls src={a.url} />;
     if (a.tipo === 'video') return <video controls src={a.url} />;
     return <a href={a.url} target="_blank" rel="noreferrer">📎 Arquivo{a.extensao ? ` (.${a.extensao})` : ''}</a>;
@@ -150,9 +155,55 @@ export default function Mensagens() {
     const [gravandoAudio, setGravandoAudio] = useState(false);
     const [gravandoVideo, setGravandoVideo] = useState(false);
 
+    // ── empresa da conversa ───────────────────────────────
+    const [painelEmpresaAberto, setPainelEmpresaAberto] = useState(false);
+    const [associarAberto, setAssociarAberto] = useState(false);
+    const [modelosAberto, setModelosAberto] = useState(false);
+
+    /** Vale para todas as conversas do mesmo contato (a lista e a aberta atualizam juntas). */
+    function aoAssociarEmpresa(contatoId: number, vinculo: EmpresaVinculo | null) {
+        setConversas(atuais => atuais.map(c => c.contato?.id === contatoId ? { ...c, empresa: vinculo } : c));
+    }
+
     // ── nova conversa ─────────────────────────────────────
     const [novaAberta, setNovaAberta] = useState(false);
     const [tokenAberto, setTokenAberto] = useState(false);
+    const [imagemAberta, setImagemAberta] = useState<string | null>(null);
+    // zoom da imagem ampliada: duplo clique (ou duplo toque) alterna; ampliada, rola para ver os cantos
+    const [zoom, setZoom] = useState(false);
+    const zoomAreaRef = useRef<HTMLDivElement>(null);
+    const ultimoCliqueRef = useRef(0);
+
+    function abrirImagem(url: string) {
+        setZoom(false);
+        setImagemAberta(url);
+    }
+
+    function cliqueNaImagem(e: React.MouseEvent<HTMLImageElement>) {
+        const agora = Date.now();
+        const duplo = agora - ultimoCliqueRef.current < 320;
+        ultimoCliqueRef.current = duplo ? 0 : agora;
+        if (!duplo) return;
+
+        const img = e.currentTarget;
+        const r = img.getBoundingClientRect();
+        // ponto clicado, em fração da imagem: ao ampliar, ele fica no centro da área visível
+        const fx = r.width ? (e.clientX - r.left) / r.width : 0.5;
+        const fy = r.height ? (e.clientY - r.top) / r.height : 0.5;
+        const ampliar = !zoom;
+        setZoom(ampliar);
+        requestAnimationFrame(() => {
+            const area = zoomAreaRef.current;
+            if (!area) return;
+            if (ampliar) {
+                area.scrollLeft = fx * area.scrollWidth - area.clientWidth / 2;
+                area.scrollTop = fy * area.scrollHeight - area.clientHeight / 2;
+            } else {
+                area.scrollLeft = 0;
+                area.scrollTop = 0;
+            }
+        });
+    }
 
     // campo de texto de uma linha que cresce com o conteúdo (até ~5 linhas)
     const campoTextoRef = useRef<HTMLTextAreaElement>(null);
@@ -383,6 +434,23 @@ export default function Mensagens() {
         }
     }
 
+    /** Resposta pronta: vai direto para a conversa, sem passar pelo campo de texto (o rascunho fica como está). */
+    async function enviarModelo(conteudo: string) {
+        if (selecionadaId == null || !conteudo.trim() || enviando) return;
+        setEnviando(true);
+        try {
+            await chatwootPortalApi.enviar(selecionadaId, conteudo.trim());
+            rolarParaFim.current = true;
+            const msgs = await chatwootPortalApi.mensagens(selecionadaId);
+            setMensagens(atuais => mesclarMensagens(atuais, msgs));
+            carregarPrimeiraPagina(true);
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao enviar a mensagem.'));
+        } finally {
+            setEnviando(false);
+        }
+    }
+
     async function alternarStatus() {
         if (!selecionada) return;
         const novo = selecionada.status === 'resolved' ? 'open' : 'resolved';
@@ -480,6 +548,7 @@ export default function Mensagens() {
                                     <span className={styles.itemNome}>{nomeContato(c)}</span>
                                     <span className={styles.itemHora}>{fmtHora(c.ultimaAtividadeEm)}</span>
                                 </div>
+                                {c.empresa && <div className={styles.itemEmpresa} title={c.empresa.nome || ''}>{c.empresa.nome}</div>}
                                 <div className={styles.itemLinha}>
                                     <span className={styles.itemPreview}>
                                         {c.ultimaMensagemTipo === 1 ? 'Você: ' : ''}{c.ultimaMensagem || '—'}
@@ -516,6 +585,13 @@ export default function Mensagens() {
                                     {selecionada.atendenteNome ? ` · Atendente: ${selecionada.atendenteNome}` : ''}
                                 </div>
                             </div>
+                            <Button size="sm" variant={selecionada.empresa ? 'outline-primary' : 'outline-warning'}
+                                className={styles.botaoEmpresa}
+                                title={selecionada.empresa ? `Empresa: ${selecionada.empresa.nome}` : 'Associar a uma empresa'}
+                                onClick={() => selecionada.empresa ? setPainelEmpresaAberto(true) : setAssociarAberto(true)}>
+                                <FontAwesomeIcon icon={faBuilding} />{' '}
+                                <span className={styles.botaoEmpresaTexto}>{selecionada.empresa?.nome || 'Associar empresa'}</span>
+                            </Button>
                             <Button size="sm" variant={selecionada.status === 'resolved' ? 'outline-secondary' : 'outline-success'}
                                 onClick={alternarStatus}>
                                 <FontAwesomeIcon icon={selecionada.status === 'resolved' ? faRotateLeft : faCheck} />{' '}
@@ -538,7 +614,7 @@ export default function Mensagens() {
                                 return (
                                     <div key={m.id} className={`${styles.bolha} ${classe}`}>
                                         {m.privada && <div className={styles.meta}>Nota privada</div>}
-                                        {m.anexos.map(a => <Anexo key={a.id} a={a} />)}
+                                        {m.anexos.map(a => <Anexo key={a.id} a={a} onImagem={abrirImagem} />)}
                                         {m.conteudo}
                                         {m.erroEnvio && <div className={styles.erro}>Falha no envio: {m.erroEnvio}</div>}
                                         <div className={styles.meta}>{fmtDataHora(m.criadaEm)}</div>
@@ -586,7 +662,11 @@ export default function Mensagens() {
                                             onClick={() => setGravandoAudio(true)}>
                                             <FontAwesomeIcon icon={faMicrophone} />
                                         </Button>
-                                        <Button size="sm" variant="outline-secondary" title="Mensagens prontas" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Respostas prontas" disabled={enviando}
+                                            onClick={() => setModelosAberto(true)}>
+                                            <FontAwesomeIcon icon={faBolt} />
+                                        </Button>
+                                        <Button size="sm" variant="outline-secondary" title="Mensagens prontas (faturas)" disabled={enviando}
                                             onClick={() => setProntasAberto(true)}>
                                             <FontAwesomeIcon icon={faPlus} />
                                         </Button>
@@ -625,6 +705,34 @@ export default function Mensagens() {
 
             <GravadorVideo show={gravandoVideo} onClose={() => setGravandoVideo(false)}
                 onUsar={arq => adicionarArquivos([arq])} />
+
+            <Modal show={imagemAberta !== null} onHide={() => setImagemAberta(null)} centered size="xl">
+                <Modal.Header closeButton className="border-0 pb-0" />
+                <Modal.Body className={`${styles.lightbox} pt-0`}>
+                    {imagemAberta && (
+                        <div ref={zoomAreaRef} className={`${styles.lightboxArea} ${zoom ? styles.lightboxZoom : ''}`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={imagemAberta} alt="Imagem ampliada" onClick={cliqueNaImagem} draggable={false} />
+                        </div>
+                    )}
+                    <div className={styles.lightboxDica}>Duplo clique na imagem para ampliar ou reduzir</div>
+                </Modal.Body>
+                <Modal.Footer className="border-0 pt-0">
+                    {imagemAberta && <a href={imagemAberta} target="_blank" rel="noreferrer">Abrir original em nova aba</a>}
+                </Modal.Footer>
+            </Modal>
+
+            <ModelosMensagem show={modelosAberto} nomeContato={selecionada?.contato?.nome}
+                nomeEmpresa={selecionada?.empresa?.nome} onClose={() => setModelosAberto(false)}
+                onUsar={enviarModelo} />
+
+            <PainelEmpresa show={painelEmpresaAberto} empresaId={selecionada?.empresa?.id ?? null}
+                onClose={() => setPainelEmpresaAberto(false)}
+                onCobrar={() => { setPainelEmpresaAberto(false); setAtrasadasAberto(true); }}
+                onTrocar={() => { setPainelEmpresaAberto(false); setAssociarAberto(true); }} />
+
+            <AssociarEmpresa show={associarAberto} conversa={selecionada}
+                onClose={() => setAssociarAberto(false)} onAssociada={aoAssociarEmpresa} />
 
             <MeuTokenChatwoot show={tokenAberto} onClose={() => setTokenAberto(false)} />
 

@@ -1,7 +1,7 @@
 import { Form } from 'react-bootstrap';
 import { format } from 'date-fns';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPen, faLock, faLockOpen } from '@fortawesome/free-solid-svg-icons';
+import { faPen, faAddressBook, faLock, faLockOpen } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp } from '@fortawesome/free-brands-svg-icons';
 import IEmpresa from '@/interfaces/IEmpresa';
 import styles from './styles.module.scss';
@@ -28,6 +28,7 @@ interface Props {
     onEdit: (id: number) => void;
     onToggle: (empresa: IEmpresa, tipo: ToggleTipo) => void;
     onConversa?: (empresa: IEmpresa) => void;
+    onContatos?: (empresa: IEmpresa) => void;
 }
 
 function Field({ label, value, strong, color, wrap }: { label: string; value: React.ReactNode; strong?: boolean; color?: string; wrap?: boolean }) {
@@ -40,7 +41,7 @@ function Field({ label, value, strong, color, wrap }: { label: string; value: Re
     );
 }
 
-export default function EmpresaCard({ empresa, cpfDono, onEdit, onToggle, onConversa }: Props) {
+export default function EmpresaCard({ empresa, cpfDono, onEdit, onToggle, onConversa, onContatos }: Props) {
     const repasse = Math.max((empresa.valorMensal || 0) - (empresa.valorKrd || 0), 0);
 
     const switches: { label: string; tipo: ToggleTipo; on: boolean }[] = [
@@ -58,6 +59,11 @@ export default function EmpresaCard({ empresa, cpfDono, onEdit, onToggle, onConv
                 <button className={styles.editBtn} onClick={() => onEdit(empresa.id)}>
                     <FontAwesomeIcon icon={faPen} /> Editar
                 </button>
+                {onContatos && (
+                    <button className={styles.editBtn} onClick={() => onContatos(empresa)} title="Funcionários que falam conosco">
+                        <FontAwesomeIcon icon={faAddressBook} /> Contatos
+                    </button>
+                )}
                 {onConversa && (
                     <button className={styles.chatBtn} onClick={() => onConversa(empresa)}
                         title="Iniciar conversa no WhatsApp">

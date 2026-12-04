@@ -16,6 +16,7 @@ import IEmpresa from '@/interfaces/IEmpresa';
 import EmpresaForm from '@/components/Modals/Empresa/EmpresaForm';
 import EmpresaCard, { ToggleTipo } from '@/components/Empresa/EmpresaCard';
 import NovaConversa from '@/components/Mensagens/NovaConversa';
+import ContatosEmpresa from '@/components/Mensagens/ContatosEmpresa';
 import { fGetOnlyNumber } from '@/utils/functions';
 import { canSSRAuth } from '@/utils/CanSSRAuth';
 
@@ -83,6 +84,7 @@ export default function Empresa() {
     // iniciar conversa: modal de nova conversa já com a empresa
     const router = useRouter();
     const [conversaEmpresaId, setConversaEmpresaId] = useState(0);
+    const [contatosEmpresa, setContatosEmpresa] = useState<{ id: number; nome?: string } | null>(null);
 
     // ordenação
     const [sortField, setSortField] = useState<SortField>('id');
@@ -259,8 +261,12 @@ export default function Empresa() {
 
             {loading ? <Loading /> : lista.map(e => (
                 <EmpresaCard key={e.id} empresa={e} cpfDono={cpfDonos[(e.usuarioDono || '').toLowerCase()]}
-                    onEdit={handleClickEdit} onToggle={toggle} onConversa={emp => setConversaEmpresaId(emp.id)} />
+                    onEdit={handleClickEdit} onToggle={toggle} onConversa={emp => setConversaEmpresaId(emp.id)}
+                    onContatos={emp => setContatosEmpresa({ id: emp.id, nome: emp.nomeFantasia })} />
             ))}
+
+            <ContatosEmpresa show={!!contatosEmpresa} empresaId={contatosEmpresa?.id ?? 0}
+                empresaNome={contatosEmpresa?.nome} onClose={() => setContatosEmpresa(null)} />
 
             <NovaConversa show={conversaEmpresaId > 0} empresaIdInicial={conversaEmpresaId}
                 onClose={() => setConversaEmpresaId(0)}

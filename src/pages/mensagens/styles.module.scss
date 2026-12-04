@@ -117,6 +117,21 @@
 
 .itemHora { font-size: 11px; color: #888; flex-shrink: 0; }
 
+.itemEmpresa {
+    font-size: 11px;
+    color: #0d6efd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.botaoEmpresa { max-width: 190px; flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.botaoEmpresaTexto { overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 768px) {
+    .botaoEmpresaTexto { display: none; }
+}
+
 .itemPreview {
     font-size: 13px;
     color: #667;
@@ -284,4 +299,44 @@
     .botaoVoltar { display: inline-flex; }
 
     .bolha { max-width: 85%; }
+}
+
+/* imagem ampliada (clique na miniatura da conversa) */
+.lightbox {
+    text-align: center;
+}
+
+/* área rolável: normal = a imagem cabe inteira; .lightboxZoom = o dobro da largura, rolando para os cantos */
+.lightboxArea {
+    max-height: 78vh;
+    overflow: hidden;
+    touch-action: manipulation; /* o duplo toque é nosso, não o zoom do navegador */
+
+    img {
+        display: block;
+        margin: 0 auto;
+        max-width: 100%;
+        max-height: 78vh;
+        object-fit: contain;
+        cursor: zoom-in;
+        user-select: none;
+    }
+}
+
+.lightboxZoom {
+    overflow: auto;
+
+    img {
+        width: 200%;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        cursor: zoom-out;
+    }
+}
+
+.lightboxDica {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #889;
 }

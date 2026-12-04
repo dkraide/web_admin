@@ -16,7 +16,75 @@ export interface ChatwootContato {
     avatar: string | null
 }
 
+/** Empresa do sistema associada ao contato da conversa. */
+export interface EmpresaVinculo {
+    id: number
+    nome: string | null
+    contatoId: number | null
+    contatoNome: string | null
+    cargo: string | null
+    /** 'contato' = EmpresaContato (dá para desvincular) | 'cadastro' = veio do WhatsApp/contato da própria empresa */
+    origem: 'contato' | 'cadastro'
+}
+
+export interface ModeloMensagem {
+    id: number
+    titulo: string
+    categoria: string | null
+    texto: string
+}
+
+export interface DadosModeloMensagem {
+    titulo: string
+    categoria?: string
+    texto: string
+}
+
+export interface ContatoEmpresa {
+    id: number
+    nome: string | null
+    cargo: string | null
+    telefone: string | null
+    chatwootContactId: number | null
+}
+
+export interface DadosContatoEmpresa {
+    nome: string
+    cargo?: string
+    telefone?: string
+}
+
+export interface EmpresaResumo {
+    empresa: {
+        id: number
+        nomeFantasia: string | null
+        razaoSocial: string | null
+        cnpj: string | null
+        cidade: string | null
+        uf: string | null
+        email: string | null
+        telefone: string | null
+        whatsapp: string | null
+        vendedor: string | null
+        usuarioDono: string | null
+        ativa: boolean
+        valorMensal: number
+        diaCobranca: number
+        plano: string
+        tipoSistema: string
+        dataCriacao: string
+    }
+    financeiro: {
+        atrasadasQtd: number
+        atrasadasTotal: number
+        maisAntigaVencimento: string | null
+        ultimaPagaVencimento: string | null
+    }
+    contatos: { id: number; nome: string | null; cargo: string | null; telefone: string | null; chatwootContactId: number | null }[]
+}
+
 export interface ChatwootConversa {
+    empresa: EmpresaVinculo | null
     id: number
     inboxId: number
     status: 'open' | 'resolved' | 'pending' | 'snoozed' | string
@@ -141,6 +209,32 @@ export const chatwootPortalApi = {
     /** WhatsApp cadastrado (E.164, pode vir vazio) e nome da empresa. */
     contatoDaEmpresa: (empresaId: number) =>
         api.get<{ id: number; nome: string | null; whatsapp: string | null }>(`${BASE}/empresas/${empresaId}/contato`).then(r => r.data),
+
+    // ── empresa da conversa ──────────────────────────────
+    /** Associa o contato do Chatwoot (a pessoa) a uma empresa do sistema. */
+    vincularEmpresa: (contatoId: number, dados: { empresaId: number; telefone?: string | null; nome?: string | null; cargo?: string }) =>
+        api.put<EmpresaVinculo>(`${BASE}/contatos/${contatoId}/empresa`, dados).then(r => r.data),
+
+    desvincularEmpresa: (contatoId: number) => api.delete(`${BASE}/contatos/${contatoId}/empresa`),
+
+    resumoEmpresa: (empresaId: number) =>
+        api.get<EmpresaResumo>(`${BASE}/empresas/${empresaId}/resumo`).then(r => r.data),
+
+    // ── contatos (funcionários) da empresa ───────────────
+    contatosDaEmpresa: (empresaId: number) =>
+        api.get<ContatoEmpresa[]>(`${BASE}/empresas/${empresaId}/contatos`).then(r => r.data),
+    criarContatoEmpresa: (empresaId: number, d: DadosContatoEmpresa) =>
+        api.post<ContatoEmpresa>(`${BASE}/empresas/${empresaId}/contatos`, d).then(r => r.data),
+    editarContatoEmpresa: (empresaId: number, id: number, d: DadosContatoEmpresa) =>
+        api.put<ContatoEmpresa>(`${BASE}/empresas/${empresaId}/contatos/${id}`, d).then(r => r.data),
+    excluirContatoEmpresa: (empresaId: number, id: number) =>
+        api.delete(`${BASE}/empresas/${empresaId}/contatos/${id}`),
+
+    // ── modelos (respostas prontas da equipe) ────────────
+    modelos: () => api.get<ModeloMensagem[]>(`${BASE}/modelos`).then(r => r.data),
+    criarModelo: (d: DadosModeloMensagem) => api.post<ModeloMensagem>(`${BASE}/modelos`, d).then(r => r.data),
+    editarModelo: (id: number, d: DadosModeloMensagem) => api.put<ModeloMensagem>(`${BASE}/modelos/${id}`, d).then(r => r.data),
+    excluirModelo: (id: number) => api.delete(`${BASE}/modelos/${id}`),
 
     // ── remetente: token pessoal do atendente (o token nunca volta do servidor) ──
     meuToken: () => api.get<MeuTokenChatwoot>(`${BASE}/meu-token`).then(r => r.data),
