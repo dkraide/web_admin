@@ -156,6 +156,42 @@
     small { color: #667; }
 }
 
+/* ── ajuste de valor/vencimento ──────────────────────── */
+.detalhesAjustar { margin-top: 10px; }
+
+.ajuste {
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid #b6c8ea;
+    background: #f4f8ff;
+    border-radius: 8px;
+}
+
+.ajusteTitulo { font-weight: 600; margin-bottom: 8px; }
+
+.ajusteCampos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+
+    > * { flex: 1 1 180px; max-width: 240px; }
+}
+
+.ajusteEfeitos {
+    margin-top: 10px;
+
+    small { color: #667; }
+    ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+    li { margin-bottom: 4px; }
+}
+
+.ajusteBotoes {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 8px;
+}
+
 .bolinhas {
     display: flex;
     flex-wrap: wrap;

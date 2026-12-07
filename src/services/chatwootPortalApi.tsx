@@ -67,6 +67,8 @@ export interface EmpresaResumo {
         whatsapp: string | null
         vendedor: string | null
         usuarioDono: string | null
+        usuarioDonoNome: string | null
+        usuarioDonoCpf: string | null
         ativa: boolean
         valorMensal: number
         diaCobranca: number
@@ -143,6 +145,8 @@ export interface FaturaPortal {
     temBoleto: boolean
     temNfse: boolean
     statusNfse: string | null
+    /** Parte da mensalidade que vai para o parceiro (0 = sem parceiro). */
+    valorRepasse: number
     temPix: boolean
     mesmoNumero: boolean
     mensagemSugerida: string | null
@@ -171,6 +175,12 @@ export interface ResultadoItemFatura {
     item: ItemFatura
     ok: boolean
     erro: string | null
+}
+
+export interface ResultadoAjusteFatura {
+    item: 'fatura' | 'repasse' | ItemFatura
+    ok: boolean
+    mensagem: string
 }
 
 export interface FiltroConversas {
@@ -267,6 +277,14 @@ export const chatwootPortalApi = {
         api.post<{ id: number; vencimento: string; valorTotal: number }>(`${BASE}/faturas/${duplicataId}/pix`).then(r => r.data),
 
     // Reaproveita os endpoints do financeiro (o portal só chama; a regra continua lá).
+    /**
+     * Corrige valor e/ou vencimento e leva a correção ao boleto e ao Pix no banco; com reemitirNfse, cancela a
+     * NFS-e e emite outra. Se o banco recusar alterar o boleto, nada muda (erro 502).
+     */
+    ajustarFatura: (duplicataId: number, dados: { valor?: number; dataVencimento?: string; reemitirNfse: boolean }) =>
+        api.post<{ resultados: ResultadoAjusteFatura[]; fatura: FaturaPortal }>(`${BASE}/faturas/${duplicataId}/ajustar`, dados)
+            .then(r => r.data),
+
     gerarBoleto: (duplicataId: number) => api.post('/Boleto/CreateBoleto', null, { params: { DuplicataId: duplicataId } }),
     emitirNfse: (duplicataId: number) => api.post(`/NFSe/${duplicataId}/Create`),
 

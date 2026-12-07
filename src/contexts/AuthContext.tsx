@@ -1,7 +1,9 @@
 import { createContext, ReactNode, useState } from "react";
 import { destroyCookie, setCookie, parseCookies } from 'nookies';
 import Router from 'next/router';
+import axios from "axios";
 import { api } from "../services/apiClient";
+import { API_BASE_URL, REFRESH_TOKEN_COOKIE, TOKEN_COOKIE, salvarTokens } from "../services/api";
 import { toast } from "react-toastify";
 import IUsuario from "@/interfaces/IUsuario";
 
@@ -36,7 +38,13 @@ export const AuthContext = createContext({} as AuthContextData);
 
 export function signOut() {
     try {
-        destroyCookie(undefined, '@web_admin.token', { path: '/' });
+        // Revoga o refresh token no backend sem segurar o logout (best effort).
+        const refreshToken = parseCookies(undefined)[REFRESH_TOKEN_COOKIE];
+        if (refreshToken) {
+            axios.post(`${API_BASE_URL}/User/RevogarRefreshToken`, { refreshToken }, { timeout: 3000 }).catch(() => { });
+        }
+        destroyCookie(undefined, TOKEN_COOKIE, { path: '/' });
+        destroyCookie(undefined, REFRESH_TOKEN_COOKIE, { path: '/' });
         destroyCookie(undefined, '@web_admin.user', { path: '/' });
         destroyCookie(undefined, '@web_admin.roles', { path: '/' }); // trocou @web_admin.admin
         sessionStorage.removeItem('user');
@@ -64,9 +72,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
             const response = await api.post('/User/Login', {
                 email: userName,
                 password,
+                gerarRefreshToken: true,
+                source: 'web_admin',
             });
 
-            const { token, nome, empresaId, empresas, roles, id } = response.data;
+            const { token, refreshToken, refreshTokenExpiration, nome, empresaId, empresas, roles, id } = response.data;
 
             // Bloqueia cliente antes de qualquer cookie
             const rolesUpper: Role[] = (roles as string[]).map(r => r.toUpperCase() as Role);
@@ -86,10 +96,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 roles: rolesUpper,
             };
 
-            setCookie(undefined, '@web_admin.token', token, {
-                maxAge: 60 * 60 * 24 * 30,
-                path: "/"
-            });
+            salvarTokens(token, refreshToken, refreshTokenExpiration);
             setCookie(undefined, '@web_admin.user', JSON.stringify(user), {
                 maxAge: 60 * 60 * 24 * 30,
                 path: "/"

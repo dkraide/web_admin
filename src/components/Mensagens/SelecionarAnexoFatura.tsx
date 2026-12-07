@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { IconDefinition, faBarcode, faCheck, faCommentDots, faFileInvoice, faLayerGroup } from '@fortawesome/free-solid-svg-icons';
+import { IconDefinition, faBarcode, faCheck, faCommentDots, faFileInvoice, faLayerGroup, faPen } from '@fortawesome/free-solid-svg-icons';
 import { faPix } from '@fortawesome/free-brands-svg-icons';
 import { toast } from 'react-toastify';
 import { AxiosError } from 'axios';
@@ -10,6 +10,7 @@ import {
     chatwootPortalApi, FaturaPortal, ItemFatura, TipoMensagemFatura,
 } from '@/services/chatwootPortalApi';
 import { estaVencida, fmtData, fmtMoeda } from './formatos';
+import AjustarFatura from './AjustarFatura';
 
 interface Props {
     show: boolean;
@@ -46,6 +47,8 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
     const [enviarMensagem, setEnviarMensagem] = useState(true);
     const [gerando, setGerando] = useState<ItemFatura | null>(null);
     const [enviando, setEnviando] = useState(false);
+    // Painel de correção de valor/vencimento (boleto, Pix e NFS-e acompanham).
+    const [ajustando, setAjustando] = useState(false);
 
     async function recarregar(id: number, manterMensagem: boolean) {
         const f = await chatwootPortalApi.fatura(id, tipo);
@@ -62,6 +65,7 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
         setMensagem(fatura.mensagemSugerida || '');
         setMarcados([]);
         setEnviarMensagem(true);
+        setAjustando(false);
         recarregar(fatura.id, false).catch(e => toast.error(erroMsg(e, 'Erro ao carregar a fatura.')));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [show, fatura?.id, tipo]);
@@ -141,7 +145,24 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
         }
     }
 
+    /** Depois do ajuste: recarrega (texto sugerido com o valor novo) e já marca o que mudou para reenviar. */
+    async function aposAjuste(atualizados: ItemFatura[]) {
+        if (!atual) return;
+        setAjustando(false);
+        // Só troca o texto se ninguém tinha mexido nele (o sugerido traz o valor antigo).
+        const textoEraSugerido = mensagem.trim() === (atual.mensagemSugerida || '').trim();
+        try {
+            const f = await recarregar(atual.id, !textoEraSugerido);
+            if (!textoEraSugerido) toast.info('A mensagem foi editada antes do ajuste: confira o valor no texto.');
+            setMarcados(atualizados.filter(i => (i === 'boleto' && f.temBoleto) || (i === 'nfse' && f.temNfse) || (i === 'pix' && f.temPix)));
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao recarregar a fatura.'));
+        }
+        onEnviado(); // a lista de faturas por trás mostra o valor novo
+    }
+
     const vencida = atual ? estaVencida(atual) : false;
+    const podeAjustar = !!atual && !atual.isPago && !atual.isCancelado;
 
     return (
         <Modal show={show} onHide={() => !enviando && onClose()} centered size="lg" scrollable>
@@ -171,7 +192,18 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
                                     Atenção: esta fatura está {atual.isCancelado ? 'cancelada' : 'paga'}.
                                 </div>
                             )}
+                            {podeAjustar && !ajustando && (
+                                <Button size="sm" variant="outline-secondary" className={styles.detalhesAjustar}
+                                    disabled={enviando || gerando !== null} onClick={() => setAjustando(true)}
+                                    title="Corrigir valor ou vencimento (boleto, Pix e NFS-e acompanham)">
+                                    <FontAwesomeIcon icon={faPen} /> Ajustar valor/vencimento
+                                </Button>
+                            )}
                         </div>
+
+                        {ajustando && (
+                            <AjustarFatura fatura={atual} onCancelar={() => setAjustando(false)} onAjustado={aposAjuste} />
+                        )}
 
                         <div className={styles.bolinhas}>
                             <div className={styles.bolinhaItem}>
@@ -195,7 +227,7 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
                                     <span className={styles.bolinhaRotulo}>{b.rotulo}</span>
                                     {!b.disponivel && (
                                         <Button size="sm" variant="outline-primary" className="py-0"
-                                            disabled={gerando !== null || enviando || atual.isCancelado || (b.chave === 'pix' && atual.isPago)}
+                                            disabled={gerando !== null || enviando || ajustando || atual.isCancelado || (b.chave === 'pix' && atual.isPago)}
                                             onClick={() => gerar(b.chave)}>
                                             {gerando === b.chave ? <Spinner size="sm" /> : 'Gerar'}
                                         </Button>
@@ -224,8 +256,8 @@ export default function SelecionarAnexoFatura({ show, tipo, fatura, conversaId, 
                 {!atual && <div className={styles.vazio}><Spinner size="sm" /> Carregando…</div>}
             </Modal.Body>
             <Modal.Footer>
-                <Button variant="outline-secondary" disabled={enviando} onClick={onVoltar}>Voltar</Button>
-                <Button variant="success" disabled={enviando || !podeEnviar || conversaId == null} onClick={confirmar}>
+                <Button variant="outline-secondary" disabled={enviando || ajustando} onClick={onVoltar}>Voltar</Button>
+                <Button variant="success" disabled={enviando || ajustando || !podeEnviar || conversaId == null} onClick={confirmar}>
                     {enviando ? <Spinner size="sm" /> : `Confirmar${totalSelecionado ? ` (${totalSelecionado})` : ''}`}
                 </Button>
             </Modal.Footer>

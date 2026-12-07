@@ -6,6 +6,10 @@ import { chatwootPortalApi, EmpresaResumo } from '@/services/chatwootPortalApi';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
+const cpf = (v: string) => {
+    const d = v.replace(/\D/g, '');
+    return d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : v;
+};
 
 interface Props {
     show: boolean;
@@ -51,6 +55,13 @@ export default function PainelEmpresa({ show, empresaId, onClose, onCobrar, onTr
                             <div className="small">{e.cnpj}</div>
                             <div className="small">{[e.cidade, e.uf].filter(Boolean).join(' / ')}</div>
                             {e.email && <div className="small">{e.email}</div>}
+                            {e.usuarioDono && (
+                                <div className="small mt-2">
+                                    Usuário: <strong>{e.usuarioDono}</strong>
+                                    {e.usuarioDonoNome && <div className="text-muted">{e.usuarioDonoNome}</div>}
+                                    <div>CPF: {e.usuarioDonoCpf ? cpf(e.usuarioDonoCpf) : '—'}</div>
+                                </div>
+                            )}
                             {e.vendedor && <div className="small">Vendedor: {e.vendedor}</div>}
                         </div>
 
