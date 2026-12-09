@@ -6,6 +6,9 @@ import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt } from '@fortawesome/free-solid-svg-icons';
 import styles from './styles.module.scss';
+import dynamic from 'next/dynamic';
+
+const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 import { canSSRAuth } from '@/utils/CanSSRAuth';
 import NovaConversa from '@/components/Mensagens/NovaConversa';
 import GravadorAudio from '@/components/Mensagens/GravadorAudio';
@@ -213,6 +216,38 @@ export default function Mensagens() {
         el.style.height = 'auto';
         el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
     }, [texto, selecionadaId, gravandoAudio]);
+
+    // ao abrir uma conversa, já foca no campo de mensagem
+    useEffect(() => {
+        if (selecionadaId === null) return;
+        const t = setTimeout(() => campoTextoRef.current?.focus(), 50);
+        return () => clearTimeout(t);
+    }, [selecionadaId]);
+
+    const [emojisAberto, setEmojisAberto] = useState(false);
+    const emojiWrapRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!emojisAberto) return;
+        function fora(e: MouseEvent | TouchEvent) {
+            if (!emojiWrapRef.current?.contains(e.target as Node)) setEmojisAberto(false);
+        }
+        document.addEventListener('mousedown', fora);
+        document.addEventListener('touchstart', fora);
+        return () => {
+            document.removeEventListener('mousedown', fora);
+            document.removeEventListener('touchstart', fora);
+        };
+    }, [emojisAberto]);
+    function inserirEmoji(emoji: string) {
+        const el = campoTextoRef.current;
+        const ini = el?.selectionStart ?? texto.length;
+        const fim = el?.selectionEnd ?? texto.length;
+        setTexto(texto.slice(0, ini) + emoji + texto.slice(fim));
+        requestAnimationFrame(() => {
+            el?.focus();
+            el?.setSelectionRange(ini + emoji.length, ini + emoji.length);
+        });
+    }
 
     // miniaturas das imagens pendentes (revogadas ao trocar a lista, para não vazar memória)
     const [previews, setPreviews] = useState<string[]>([]);
@@ -582,7 +617,7 @@ export default function Mensagens() {
                                 <div className={styles.cabecalhoNome}>{nomeContato(selecionada)}</div>
                                 <div className={styles.cabecalhoSub}>
                                     {selecionada.contato?.telefone}
-                                    {selecionada.atendenteNome ? ` · Atendente: ${selecionada.atendenteNome}` : ''}
+                                    {selecionada.empresa?.nome ? ` · ${selecionada.empresa.nome}` : ''}
                                 </div>
                             </div>
                             <Button size="sm" variant={selecionada.empresa ? 'outline-primary' : 'outline-warning'}
@@ -672,10 +707,21 @@ export default function Mensagens() {
                                         </Button>
                                     </div>
                                     <div className={styles.linhaTexto}>
-                                        <Form.Control as="textarea" rows={1} ref={campoTextoRef}
-                                            placeholder={arquivos.length ? 'Legenda (opcional)' : 'Digite a mensagem'}
-                                            value={texto} onChange={e => setTexto(e.target.value)} onPaste={aoColar}
-                                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }} />
+                                        <div className={styles.campoComEmoji} ref={emojiWrapRef}>
+                                            <Form.Control as="textarea" rows={1} ref={campoTextoRef}
+                                                placeholder={arquivos.length ? 'Legenda (opcional)' : 'Digite a mensagem'}
+                                                value={texto} onChange={e => setTexto(e.target.value)} onPaste={aoColar}
+                                                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }} />
+                                            <button type="button" className={styles.botaoEmoji} title="Emojis"
+                                                onClick={() => setEmojisAberto(v => !v)}>😊</button>
+                                            {emojisAberto && (
+                                                <div className={styles.painelEmojis}>
+                                                    <EmojiPicker lazyLoadEmojis width="100%" height={380}
+                                                        searchPlaceHolder="Buscar emoji"
+                                                        onEmojiClick={d => inserirEmoji(d.emoji)} />
+                                                </div>
+                                            )}
+                                        </div>
                                         <Button variant="success" disabled={enviando || (!texto.trim() && arquivos.length === 0)} onClick={enviar} title="Enviar (Enter)">
                                             {enviando ? <Spinner size="sm" /> : <FontAwesomeIcon icon={faPaperPlane} />}
                                         </Button>

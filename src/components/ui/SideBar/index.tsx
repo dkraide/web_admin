@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import styles from './styles.module.scss';
 import { useContext, useEffect, useState } from 'react';
-import { faUser, faArrowLeft, faBars, faRightFromBracket, faArrowRight, faPowerOff, faPerson, faQuestion, faTasks, faDownload } from '@fortawesome/free-solid-svg-icons';
+import { faUser, faArrowLeft, faBars, faRightFromBracket, faArrowRight, faPowerOff, faPerson, faQuestion, faTasks, faDownload, faComments } from '@fortawesome/free-solid-svg-icons';
 import { AuthContext } from '@/contexts/AuthContext';
 import IUsuario from '@/interfaces/IUsuario';
 import SelectEmpresa from '@/components/Selects/SelectEmpresa';
@@ -118,6 +118,9 @@ export default function SideBar({ ...props }) {
                             <a className={styles["menu-btn"]} onClick={signOut}><FontAwesomeIcon icon={faPowerOff} color={'var(--main)'} /></a>
                         </div>
                         <div style={{ flex: '1' }}>
+                            {isInRole(['ADMINISTRADOR', 'SUPORTE']) && (
+                                <MenuItem href={'/mensagens'} icon={<FontAwesomeIcon icon={faComments} color={'var(--main)'} />}>Chat</MenuItem>
+                            )}
                             <SubMenu hidden={!isInRole(['ADMINISTRADOR', 'SUPORTE'])} rootStyles={subMenuStyle} icon={<FontAwesomeIcon icon={faUser} color={'var(--main)'} />} {...props} label="Usuarios">
                                 <MenuItem href={'/usuario'} >Usuarios</MenuItem>
                             </SubMenu>
@@ -138,7 +141,6 @@ export default function SideBar({ ...props }) {
                             </SubMenu>
                             <SubMenu hidden={!isInRole(['ADMINISTRADOR', 'SUPORTE'])} rootStyles={subMenuStyle} icon={<FontAwesomeIcon icon={faTasks} color={'var(--main)'} />} label="Suporte">
                                 <MenuItem href={'/chamados'} >Chamados</MenuItem>
-                                <MenuItem href={'/mensagens'} >Mensagens (WhatsApp)</MenuItem>
                                 <MenuItem href={'/pesquisa-satisfacao'} >Pesquisa de satisfação</MenuItem>
                                 {isInRole(['ADMINISTRADOR']) && <MenuItem href={'/tutoriais'} >Tutoriais</MenuItem>}
                             </SubMenu>

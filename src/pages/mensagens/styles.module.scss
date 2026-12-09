@@ -286,6 +286,37 @@
     textarea { flex: 1; }
 }
 
+.campoComEmoji {
+    position: relative;
+    flex: 1;
+    display: flex;
+
+    textarea { padding-right: 38px; }
+}
+
+.botaoEmoji {
+    position: absolute;
+    right: 6px;
+    bottom: 4px;
+    border: 0;
+    background: transparent;
+    font-size: 1.2rem;
+    line-height: 1;
+    padding: 2px 4px;
+    cursor: pointer;
+}
+
+.painelEmojis {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    width: 340px;
+    max-width: 85vw;
+    z-index: 20;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .15);
+    border-radius: 8px;
+}
+
 .botaoVoltar { display: none; }
 
 /* Celular: uma tela por vez (lista OU conversa), como no WhatsApp. */
