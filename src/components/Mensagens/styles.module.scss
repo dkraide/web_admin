@@ -262,3 +262,64 @@
     padding: 10px 4px;
     border-bottom: 1px solid #eef0f2;
 }
+
+/* ── chat da equipe ───────────────────────────────────── */
+.equipeItem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 14px;
+    background: none;
+    border: 0;
+    border-bottom: 1px solid #f2f3f5;
+    text-align: left;
+
+    &:hover { background: #f6f8fa; }
+}
+
+.equipeInfo {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+
+    small { color: #777; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+.equipeMensagens {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    background: #f6f5f2;
+}
+
+.equipeBolha {
+    align-self: flex-start;
+    max-width: 85%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 14px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    small { display: block; text-align: right; font-size: 10px; color: #888; }
+}
+
+.equipeMinha { align-self: flex-end; background: #d9fdd3; }
+
+.equipeCitacao {
+    display: block;
+    padding: 0;
+    margin-bottom: 4px;
+    background: none;
+    border: 0;
+    color: #0d6efd;
+    text-decoration: underline;
+    font-size: 13px;
+}

@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { toast } from 'react-toastify';
 import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt } from '@fortawesome/free-solid-svg-icons';
+import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt, faEnvelope, faShare, faUsers, faLock } from '@fortawesome/free-solid-svg-icons';
 import styles from './styles.module.scss';
 import dynamic from 'next/dynamic';
 
@@ -21,6 +21,9 @@ import MeuTokenChatwoot from '@/components/Mensagens/MeuTokenChatwoot';
 import AssociarEmpresa from '@/components/Mensagens/AssociarEmpresa';
 import PainelEmpresa from '@/components/Mensagens/PainelEmpresa';
 import ModelosMensagem from '@/components/Mensagens/ModelosMensagem';
+import TransferirConversa from '@/components/Mensagens/TransferirConversa';
+import ChatEquipe from '@/components/Mensagens/ChatEquipe';
+import { equipeChatApi } from '@/services/equipeChatApi';
 import {
     chatwootPortalApi,
     EmpresaVinculo,
@@ -144,7 +147,12 @@ export default function Mensagens() {
     const [carregandoMsgs, setCarregandoMsgs] = useState(false);
     const [temMaisAntigas, setTemMaisAntigas] = useState(false);
     const [carregandoAntigas, setCarregandoAntigas] = useState(false);
-    const [texto, setTexto] = useState('');
+    const [textoResposta, setTextoResposta] = useState('');
+    // Nota privada tem rascunho próprio: assim um recado da equipe nunca vai parar na resposta ao cliente.
+    const [modoNota, setModoNota] = useState(false);
+    const [textoNota, setTextoNota] = useState('');
+    const texto = modoNota ? textoNota : textoResposta;
+    const setTexto = modoNota ? setTextoNota : setTextoResposta;
     const [enviando, setEnviando] = useState(false);
     const [arquivos, setArquivos] = useState<File[]>([]);
     const inputArquivoRef = useRef<HTMLInputElement>(null);
@@ -162,6 +170,18 @@ export default function Mensagens() {
     const [painelEmpresaAberto, setPainelEmpresaAberto] = useState(false);
     const [associarAberto, setAssociarAberto] = useState(false);
     const [modelosAberto, setModelosAberto] = useState(false);
+    const [transferirAberto, setTransferirAberto] = useState(false);
+
+    // ── chat privado da equipe ────────────────────────────
+    const [equipeAberto, setEquipeAberto] = useState(false);
+    const [equipeUsuario, setEquipeUsuario] = useState<string | null>(null);
+    const [equipeNaoLidas, setEquipeNaoLidas] = useState(0);
+    useEffect(() => {
+        const buscar = () => equipeChatApi.naoLidas().then(setEquipeNaoLidas).catch(() => { /* polling silencioso */ });
+        buscar();
+        const t = setInterval(buscar, POLL_CONVERSAS_MS);
+        return () => clearInterval(t);
+    }, [equipeAberto]);
 
     /** Vale para todas as conversas do mesmo contato (a lista e a aberta atualizam juntas). */
     function aoAssociarEmpresa(contatoId: number, vinculo: EmpresaVinculo | null) {
@@ -296,7 +316,8 @@ export default function Mensagens() {
             });
             if (!silencioso) { setPagina(1); setTemMais(r.itens.length >= TAMANHO_PAGINA); }
         } catch (e) {
-            if (!silencioso) toast.error(erroMsg(e, 'Erro ao carregar as conversas.'));
+            // lista vazia no erro: senão ficariam as conversas do filtro anterior
+            if (!silencioso) { setConversas([]); setTemMais(false); toast.error(erroMsg(e, 'Erro ao carregar as conversas.')); }
         } finally {
             if (!silencioso) setCarregandoLista(false);
         }
@@ -329,6 +350,8 @@ export default function Mensagens() {
         setMensagens([]);
         setTemMaisAntigas(false);
         setArquivos([]);
+        setModoNota(false);
+        setTextoNota('');
         setGravandoAudio(false);
         setGravandoVideo(false);
         setProntasAberto(false);
@@ -397,6 +420,28 @@ export default function Mensagens() {
         setConversas(atuais => atuais.map(x => x.id === c.id ? { ...x, naoLidas: 0 } : x));
     }
 
+    /** Devolve a conversa para a fila de não lidas e a fecha (aberta, ela voltaria a ser marcada como lida). */
+    async function marcarNaoLida() {
+        if (!selecionada) return;
+        const id = selecionada.id;
+        setSelecionadaId(null);
+        try {
+            await chatwootPortalApi.marcarNaoLida(id);
+            setConversas(atuais => atuais.map(x => x.id === id ? { ...x, naoLidas: x.naoLidas || 1 } : x));
+            toast.success('Conversa marcada como não lida.');
+        } catch (e) {
+            toast.error(erroMsg(e, 'Erro ao marcar como não lida.'));
+        }
+    }
+
+    /** Fecha a conversa transferida; se um filtro de atendente estiver ativo, o polling a traz de volta se ainda couber. */
+    function aoTransferir(conversaId: number) {
+        setTransferirAberto(false);
+        setSelecionadaId(null);
+        if (atendente !== 'all') setConversas(atuais => atuais.filter(c => c.id !== conversaId));
+        carregarPrimeiraPagina(true);
+    }
+
     function adicionarArquivos(novos: File[]) {
         if (!novos.length) return;
         const grande = novos.find(f => f.size > MAX_MB_ARQUIVO * 1024 * 1024);
@@ -413,7 +458,10 @@ export default function Mensagens() {
 
     function aoColar(e: React.ClipboardEvent) {
         const files = Array.from(e.clipboardData.files);
-        if (files.length) { e.preventDefault(); adicionarArquivos(files); }
+        if (!files.length) return;
+        e.preventDefault();
+        if (modoNota) toast.warn('A nota privada é só texto.');
+        else adicionarArquivos(files);
     }
 
     /** Depois de enviar uma fatura: traz as mensagens novas e atualiza a lista. */
@@ -451,7 +499,9 @@ export default function Mensagens() {
         if ((!conteudo && arquivos.length === 0) || selecionadaId == null || enviando) return;
         setEnviando(true);
         try {
-            if (arquivos.length) {
+            if (modoNota) {
+                await chatwootPortalApi.enviarNota(selecionadaId, conteudo);
+            } else if (arquivos.length) {
                 await chatwootPortalApi.enviarAnexos(selecionadaId, arquivos, conteudo);
                 setArquivos([]);
             } else {
@@ -515,6 +565,17 @@ export default function Mensagens() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [router.isReady, router.query.conversa]);
 
+    // Clique na notificação de mensagem privada: /mensagens?equipe=ID
+    useEffect(() => {
+        if (!router.isReady) return;
+        const id = Array.isArray(router.query.equipe) ? router.query.equipe[0] : router.query.equipe;
+        if (!id) return;
+        router.replace('/mensagens', undefined, { shallow: true });
+        setEquipeUsuario(id);
+        setEquipeAberto(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [router.isReady, router.query.equipe]);
+
     // ── render ────────────────────────────────────────────
     return (
         <div ref={containerRef} className={`${styles.container} ${selecionada ? styles.comConversa : ''}`}>
@@ -529,6 +590,12 @@ export default function Mensagens() {
                             onClick={() => setFiltrosAbertos(v => !v)}>
                             <FontAwesomeIcon icon={faSliders} />
                             {filtrosAtivos > 0 && <span className={styles.filtroBadge}>{filtrosAtivos}</span>}
+                        </Button>
+                        <Button size="sm" variant="outline-secondary" title="Chat da equipe (privado)" aria-label="Chat da equipe"
+                            className={styles.botaoFiltro}
+                            onClick={() => { setEquipeUsuario(null); setEquipeAberto(true); }}>
+                            <FontAwesomeIcon icon={faUsers} />
+                            {equipeNaoLidas > 0 && <span className={styles.filtroBadge}>{equipeNaoLidas}</span>}
                         </Button>
                         <Button size="sm" variant="outline-secondary" title="Meu token do Chatwoot (remetente das mensagens)"
                             onClick={() => setTokenAberto(true)}>
@@ -584,6 +651,11 @@ export default function Mensagens() {
                                     <span className={styles.itemHora}>{fmtHora(c.ultimaAtividadeEm)}</span>
                                 </div>
                                 {c.empresa && <div className={styles.itemEmpresa} title={c.empresa.nome || ''}>{c.empresa.nome}</div>}
+                                {(c.timeNome || c.atendenteNome) && (
+                                    <div className={styles.itemEmpresa}>
+                                        ↪ {[c.timeNome, c.atendenteNome].filter(Boolean).join(' · ')}
+                                    </div>
+                                )}
                                 <div className={styles.itemLinha}>
                                     <span className={styles.itemPreview}>
                                         {c.ultimaMensagemTipo === 1 ? 'Você: ' : ''}{c.ultimaMensagem || '—'}
@@ -618,6 +690,8 @@ export default function Mensagens() {
                                 <div className={styles.cabecalhoSub}>
                                     {selecionada.contato?.telefone}
                                     {selecionada.empresa?.nome ? ` · ${selecionada.empresa.nome}` : ''}
+                                    {selecionada.timeNome ? ` · Setor: ${selecionada.timeNome}` : ''}
+                                    {selecionada.atendenteNome ? ` · Atendente: ${selecionada.atendenteNome}` : ''}
                                 </div>
                             </div>
                             <Button size="sm" variant={selecionada.empresa ? 'outline-primary' : 'outline-warning'}
@@ -626,6 +700,14 @@ export default function Mensagens() {
                                 onClick={() => selecionada.empresa ? setPainelEmpresaAberto(true) : setAssociarAberto(true)}>
                                 <FontAwesomeIcon icon={faBuilding} />{' '}
                                 <span className={styles.botaoEmpresaTexto}>{selecionada.empresa?.nome || 'Associar empresa'}</span>
+                            </Button>
+                            <Button size="sm" variant="outline-secondary" title="Transferir"
+                                aria-label="Transferir" onClick={() => setTransferirAberto(true)}>
+                                <FontAwesomeIcon icon={faShare} />
+                            </Button>
+                            <Button size="sm" variant="outline-secondary" title="Marcar como não lida"
+                                aria-label="Marcar como não lida" onClick={marcarNaoLida}>
+                                <FontAwesomeIcon icon={faEnvelope} />
                             </Button>
                             <Button size="sm" variant={selecionada.status === 'resolved' ? 'outline-secondary' : 'outline-success'}
                                 onClick={alternarStatus}>
@@ -648,7 +730,7 @@ export default function Mensagens() {
                                 const classe = m.privada ? styles.privada : m.tipo === 0 ? styles.recebida : styles.enviada;
                                 return (
                                     <div key={m.id} className={`${styles.bolha} ${classe}`}>
-                                        {m.privada && <div className={styles.meta}>Nota privada</div>}
+                                        {m.privada && <div className={styles.meta}>Nota privada{m.remetenteNome ? ` · ${m.remetenteNome}` : ''}</div>}
                                         {m.anexos.map(a => <Anexo key={a.id} a={a} onImagem={abrirImagem} />)}
                                         {m.conteudo}
                                         {m.erroEnvio && <div className={styles.erro}>Falha no envio: {m.erroEnvio}</div>}
@@ -677,7 +759,7 @@ export default function Mensagens() {
                                 ))}
                             </div>
                         )}
-                        <div className={styles.compositor}>
+                        <div className={`${styles.compositor} ${modoNota ? styles.compositorNota : ''}`}>
                             {gravandoAudio ? (
                                 <GravadorAudio enviando={enviando} onPronto={enviarAudio} onCancelar={() => setGravandoAudio(false)} />
                             ) : (
@@ -685,31 +767,38 @@ export default function Mensagens() {
                                     <input ref={inputArquivoRef} type="file" multiple hidden
                                         onChange={e => { adicionarArquivos(Array.from(e.target.files || [])); e.target.value = ''; }} />
                                     <div className={styles.ferramentas}>
-                                        <Button size="sm" variant="outline-secondary" title="Anexar arquivo" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Anexar arquivo" disabled={enviando || modoNota}
                                             onClick={() => inputArquivoRef.current?.click()}>
                                             <FontAwesomeIcon icon={faPaperclip} />
                                         </Button>
-                                        <Button size="sm" variant="outline-secondary" title="Gravar vídeo" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Gravar vídeo" disabled={enviando || modoNota}
                                             onClick={() => setGravandoVideo(true)}>
                                             <FontAwesomeIcon icon={faVideo} />
                                         </Button>
-                                        <Button size="sm" variant="outline-secondary" title="Gravar áudio" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Gravar áudio" disabled={enviando || modoNota}
                                             onClick={() => setGravandoAudio(true)}>
                                             <FontAwesomeIcon icon={faMicrophone} />
                                         </Button>
-                                        <Button size="sm" variant="outline-secondary" title="Respostas prontas" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Respostas prontas" disabled={enviando || modoNota}
                                             onClick={() => setModelosAberto(true)}>
                                             <FontAwesomeIcon icon={faBolt} />
                                         </Button>
-                                        <Button size="sm" variant="outline-secondary" title="Mensagens prontas (faturas)" disabled={enviando}
+                                        <Button size="sm" variant="outline-secondary" title="Mensagens prontas (faturas)" disabled={enviando || modoNota}
                                             onClick={() => setProntasAberto(true)}>
                                             <FontAwesomeIcon icon={faPlus} />
+                                        </Button>
+                                        <Button size="sm" variant={modoNota ? 'warning' : 'outline-secondary'}
+                                            aria-pressed={modoNota} className="ms-auto"
+                                            title={arquivos.length ? 'Remova os anexos para escrever uma nota privada' : 'Nota privada (só a equipe vê)'}
+                                            disabled={enviando || arquivos.length > 0}
+                                            onClick={() => { setModoNota(v => !v); campoTextoRef.current?.focus(); }}>
+                                            <FontAwesomeIcon icon={faLock} /> Nota privada
                                         </Button>
                                     </div>
                                     <div className={styles.linhaTexto}>
                                         <div className={styles.campoComEmoji} ref={emojiWrapRef}>
                                             <Form.Control as="textarea" rows={1} ref={campoTextoRef}
-                                                placeholder={arquivos.length ? 'Legenda (opcional)' : 'Digite a mensagem'}
+                                                placeholder={modoNota ? 'Nota privada: o cliente não vê' : arquivos.length ? 'Legenda (opcional)' : 'Digite a mensagem'}
                                                 value={texto} onChange={e => setTexto(e.target.value)} onPaste={aoColar}
                                                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } }} />
                                             <button type="button" className={styles.botaoEmoji} title="Emojis"
@@ -722,7 +811,7 @@ export default function Mensagens() {
                                                 </div>
                                             )}
                                         </div>
-                                        <Button variant="success" disabled={enviando || (!texto.trim() && arquivos.length === 0)} onClick={enviar} title="Enviar (Enter)">
+                                        <Button variant={modoNota ? 'warning' : 'success'} disabled={enviando || (!texto.trim() && arquivos.length === 0)} onClick={enviar} title={modoNota ? 'Salvar nota privada (Enter)' : 'Enviar (Enter)'}>
                                             {enviando ? <Spinner size="sm" /> : <FontAwesomeIcon icon={faPaperPlane} />}
                                         </Button>
                                     </div>
@@ -779,6 +868,13 @@ export default function Mensagens() {
 
             <AssociarEmpresa show={associarAberto} conversa={selecionada}
                 onClose={() => setAssociarAberto(false)} onAssociada={aoAssociarEmpresa} />
+
+            <ChatEquipe show={equipeAberto} onClose={() => setEquipeAberto(false)} usuarioInicial={equipeUsuario}
+                conversaAtual={selecionada ? { id: selecionada.id, nome: nomeContato(selecionada) } : null}
+                onAbrirConversa={id => { setEquipeAberto(false); aoCriarConversa(id); }} />
+
+            <TransferirConversa show={transferirAberto} conversaId={selecionadaId}
+                onClose={() => setTransferirAberto(false)} onTransferida={aoTransferir} />
 
             <MeuTokenChatwoot show={tokenAberto} onClose={() => setTokenAberto(false)} />
 

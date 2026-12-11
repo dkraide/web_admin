@@ -371,3 +371,10 @@
     font-size: 12px;
     color: #889;
 }
+
+/* modo nota privada: o campo fica amarelo para não confundir com a resposta ao cliente */
+.compositor.compositorNota {
+    background: #fff3cd;
+
+    textarea { background: #fffaeb; }
+}

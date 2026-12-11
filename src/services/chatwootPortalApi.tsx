@@ -94,8 +94,14 @@ export interface ChatwootConversa {
     ultimaAtividadeEm: number
     contato: ChatwootContato | null
     atendenteNome: string | null
+    timeNome: string | null
     ultimaMensagem: string | null
     ultimaMensagemTipo: number | null
+}
+
+export interface ChatwootDestino {
+    id: number
+    nome: string
 }
 
 export interface ChatwootConversasPagina {
@@ -251,7 +257,17 @@ export const chatwootPortalApi = {
     salvarMeuToken: (token: string) => api.put<MeuTokenChatwoot>(`${BASE}/meu-token`, { token }).then(r => r.data),
     removerMeuToken: () => api.delete<MeuTokenChatwoot>(`${BASE}/meu-token`).then(r => r.data),
 
+    /** Nota privada: aparece na conversa só para a equipe. */
+    enviarNota: (conversaId: number, conteudo: string) =>
+        api.post(`${BASE}/conversas/${conversaId}/mensagens`, { conteudo, privada: true }),
+
     marcarLida: (conversaId: number) => api.post(`${BASE}/conversas/${conversaId}/lida`),
+
+    marcarNaoLida: (conversaId: number) => api.post(`${BASE}/conversas/${conversaId}/nao-lida`),
+
+    destinos: () => api.get<{ times: ChatwootDestino[]; atendentes: ChatwootDestino[] }>(`${BASE}/destinos`).then(r => r.data),
+    transferir: (conversaId: number, dados: { timeId?: number; atendenteId?: number; recado?: string }) =>
+        api.post(`${BASE}/conversas/${conversaId}/transferir`, dados),
 
     alterarStatus: (conversaId: number, status: string) =>
         api.post(`${BASE}/conversas/${conversaId}/status`, { status }),
