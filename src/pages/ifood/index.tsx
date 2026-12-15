@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/services/apiClient";
 import IEmpresa from "@/interfaces/IEmpresa";
 import { ifoodService } from "@/services/ifoodService";
+import SelectEmpresa from "@/components/Selects/SelectEmpresa";
 import {
   IFoodMerchant,
   IFoodMerchantDetail,
@@ -73,11 +74,11 @@ export default function IFoodIntegracaoPage() {
     }
   }, [merchantSelecionado, empresaEscolhida]);
 
-  const carregarMerchants = useCallback(async () => {
+  const carregarMerchants = useCallback(async (forcarToken = false) => {
     setCarregandoMerchants(true);
     setErroMerchants("");
     try {
-      const resposta = await ifoodService.listarMerchantsAsync();
+      const resposta = await ifoodService.listarMerchantsAsync(forcarToken);
       if (!resposta.sucesso) {
         throw new Error(resposta.erro || "Não foi possível listar as lojas.");
       }
@@ -170,7 +171,7 @@ export default function IFoodIntegracaoPage() {
           <div className={styles.listaCabecalho}>
             <h2>Lojas vinculadas</h2>
             <button
-              onClick={carregarMerchants}
+              onClick={() => carregarMerchants(true)}
               disabled={carregandoMerchants}
               className={styles.botaoSecundario}
             >
@@ -251,17 +252,11 @@ export default function IFoodIntegracaoPage() {
                   </p>
                 ) : (
                   <>
-                    <select
-                      value={empresaEscolhida}
-                      onChange={(e) => setEmpresaEscolhida(e.target.value)}
-                    >
-                      <option value="">Selecione a empresa</option>
-                      {empresas.map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.nomeFantasia}
-                        </option>
-                      ))}
-                    </select>
+                    <SelectEmpresa
+                      width="100%"
+                      selected={Number(empresaEscolhida) || 0}
+                      setSelected={(id: number) => setEmpresaEscolhida(String(id))}
+                    />
                     <button
                       className={styles.botaoPrimario}
                       onClick={vincularEmpresa}

@@ -12,9 +12,11 @@ import {
 type ApiResult<T> = { sucesso: boolean; dados: T; erro: string };
 
 export const ifoodService = {
-  async listarMerchantsAsync() {
+  // forcarToken: renova o token do app antes de listar (captura lojas recém-autorizadas)
+  async listarMerchantsAsync(forcarToken = false) {
     const { data } = await api.get<ApiResult<IFoodMerchant[]>>(
-      `/ifood/merchants`
+      `/ifood/merchants`,
+      { params: forcarToken ? { forcarToken: true } : undefined }
     );
     return data;
   },
