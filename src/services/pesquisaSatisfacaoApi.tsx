@@ -96,7 +96,7 @@ export async function updatePesquisaItem(id: number, body: PesquisaItemUpdateDto
 }
 
 export async function deletePesquisaItem(id: number): Promise<void> {
-  await api.delete(`/pesquisaitem/${id}`);
+  await api.delete(`admin/pesquisaitem/${id}`);
 }
 
 // =============================================
@@ -129,5 +129,5 @@ export async function updatePesquisa(id: number, body: PesquisaSatisfacaoUpdateD
 }
 
 export async function deletePesquisa(id: number): Promise<void> {
-  await api.delete(`/pesquisasatisfacao/${id}`);
+  await api.delete(`admin/pesquisasatisfacao/${id}`);
 }

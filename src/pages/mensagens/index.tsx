@@ -4,7 +4,7 @@ import { AxiosError } from 'axios';
 import { toast } from 'react-toastify';
 import { Button, Collapse, Form, Modal, Spinner } from 'react-bootstrap';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt, faEnvelope, faShare, faUsers, faLock } from '@fortawesome/free-solid-svg-icons';
+import { faPaperPlane, faPlus, faCheck, faRotateLeft, faPaperclip, faXmark, faMicrophone, faVideo, faSliders, faArrowLeft, faKey, faBuilding, faBolt, faEnvelope, faShare, faUsers, faLock, faTicket, faRobot } from '@fortawesome/free-solid-svg-icons';
 import styles from './styles.module.scss';
 import dynamic from 'next/dynamic';
 
@@ -23,6 +23,8 @@ import PainelEmpresa from '@/components/Mensagens/PainelEmpresa';
 import ModelosMensagem from '@/components/Mensagens/ModelosMensagem';
 import TransferirConversa from '@/components/Mensagens/TransferirConversa';
 import ChatEquipe from '@/components/Mensagens/ChatEquipe';
+import CriarAtendimento from '@/components/Mensagens/CriarAtendimento';
+import AutomacaoMensagens from '@/components/Mensagens/AutomacaoMensagens';
 import { equipeChatApi } from '@/services/equipeChatApi';
 import {
     chatwootPortalApi,
@@ -41,6 +43,13 @@ const MAX_ARQUIVOS = 5;
 // Limite de ENTRADA (igual ao do backend). O servidor comprime vídeo/áudio e só então
 // confere os 16 MB que o WhatsApp aceita, por isso um vídeo cru do celular ainda passa aqui.
 const MAX_MB_ARQUIVO = 90;
+
+const STATUS_CONVERSA: Record<string, { texto: string; classe: string }> = {
+    open: { texto: 'Aberta', classe: styles.statusAberta },
+    resolved: { texto: 'Resolvida', classe: styles.statusResolvida },
+    pending: { texto: 'Pendente', classe: styles.statusEspera },
+    snoozed: { texto: 'Adiada', classe: styles.statusEspera },
+};
 
 function fmtTamanho(bytes: number) {
     return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -171,6 +180,7 @@ export default function Mensagens() {
     const [associarAberto, setAssociarAberto] = useState(false);
     const [modelosAberto, setModelosAberto] = useState(false);
     const [transferirAberto, setTransferirAberto] = useState(false);
+    const [atendimentoAberto, setAtendimentoAberto] = useState(false);
 
     // ── chat privado da equipe ────────────────────────────
     const [equipeAberto, setEquipeAberto] = useState(false);
@@ -191,6 +201,7 @@ export default function Mensagens() {
     // ── nova conversa ─────────────────────────────────────
     const [novaAberta, setNovaAberta] = useState(false);
     const [tokenAberto, setTokenAberto] = useState(false);
+    const [automacaoAberta, setAutomacaoAberta] = useState(false);
     const [imagemAberta, setImagemAberta] = useState<string | null>(null);
     // zoom da imagem ampliada: duplo clique (ou duplo toque) alterna; ampliada, rola para ver os cantos
     const [zoom, setZoom] = useState(false);
@@ -357,6 +368,7 @@ export default function Mensagens() {
         setProntasAberto(false);
         setSeletorFaturaAberto(false);
         setAnexoFaturaAberto(false);
+        setAtendimentoAberto(false);
         if (selecionadaId == null) return;
 
         let cancelado = false;
@@ -601,6 +613,10 @@ export default function Mensagens() {
                             onClick={() => setTokenAberto(true)}>
                             <FontAwesomeIcon icon={faKey} />
                         </Button>
+                        <Button size="sm" variant="outline-secondary" title="Mensagem automática e auto-resolver"
+                            aria-label="Mensagem automática e auto-resolver" onClick={() => setAutomacaoAberta(true)}>
+                            <FontAwesomeIcon icon={faRobot} />
+                        </Button>
                         <Button size="sm" variant="dark" title="Nova conversa" onClick={() => setNovaAberta(true)}>
                             <FontAwesomeIcon icon={faPlus} />
                         </Button>
@@ -656,6 +672,11 @@ export default function Mensagens() {
                                         ↪ {[c.timeNome, c.atendenteNome].filter(Boolean).join(' · ')}
                                     </div>
                                 )}
+                                {STATUS_CONVERSA[c.status] && (
+                                    <span className={`${styles.status} ${STATUS_CONVERSA[c.status].classe}`}>
+                                        {STATUS_CONVERSA[c.status].texto}
+                                    </span>
+                                )}
                                 <div className={styles.itemLinha}>
                                     <span className={styles.itemPreview}>
                                         {c.ultimaMensagemTipo === 1 ? 'Você: ' : ''}{c.ultimaMensagem || '—'}
@@ -700,6 +721,10 @@ export default function Mensagens() {
                                 onClick={() => selecionada.empresa ? setPainelEmpresaAberto(true) : setAssociarAberto(true)}>
                                 <FontAwesomeIcon icon={faBuilding} />{' '}
                                 <span className={styles.botaoEmpresaTexto}>{selecionada.empresa?.nome || 'Associar empresa'}</span>
+                            </Button>
+                            <Button size="sm" variant="outline-primary" title="Criar atendimento"
+                                aria-label="Criar atendimento" onClick={() => setAtendimentoAberto(true)}>
+                                <FontAwesomeIcon icon={faTicket} />
                             </Button>
                             <Button size="sm" variant="outline-secondary" title="Transferir"
                                 aria-label="Transferir" onClick={() => setTransferirAberto(true)}>
@@ -875,6 +900,12 @@ export default function Mensagens() {
 
             <TransferirConversa show={transferirAberto} conversaId={selecionadaId}
                 onClose={() => setTransferirAberto(false)} onTransferida={aoTransferir} />
+
+            <CriarAtendimento show={atendimentoAberto} conversa={selecionada}
+                onClose={() => setAtendimentoAberto(false)}
+                onResolvida={id => setConversas(atuais => atuais.map(x => x.id === id ? { ...x, status: 'resolved' } : x))} />
+
+            <AutomacaoMensagens show={automacaoAberta} onClose={() => setAutomacaoAberta(false)} />
 
             <MeuTokenChatwoot show={tokenAberto} onClose={() => setTokenAberto(false)} />
 

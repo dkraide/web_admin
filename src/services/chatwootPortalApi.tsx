@@ -40,6 +40,14 @@ export interface DadosModeloMensagem {
     texto: string
 }
 
+export interface AutomacaoMensagens {
+    saudacaoAtiva: boolean
+    saudacaoTexto: string
+    saudacaoIntervaloHoras: number
+    autoResolverAtivo: boolean
+    autoResolverHoras: number
+}
+
 export interface ContatoEmpresa {
     id: number
     nome: string | null
@@ -189,6 +197,19 @@ export interface ResultadoAjusteFatura {
     mensagem: string
 }
 
+export interface SugestaoAtendimento {
+    titulo: string
+    descricao: string
+    mensagensAnalisadas: number
+    audiosTranscritos: number
+    audiosNaoTranscritos: number
+    truncado: boolean
+    /** Até onde a análise foi (vai na marca gravada ao confirmar). */
+    ultimaMensagemId: number
+    /** Preenchido quando a análise começou depois de um atendimento anterior. */
+    ultimoAtendimentoEm: string | null
+}
+
 export interface FiltroConversas {
     status: string
     inboxId?: number
@@ -208,6 +229,11 @@ export const chatwootPortalApi = {
 
     mensagens: (conversaId: number, antesDe?: number) =>
         api.get<ChatwootMensagem[]>(`${BASE}/conversas/${conversaId}/mensagens`, { params: { antesDe } }).then(r => r.data),
+
+    /** Título e descrição de chamado sugeridos pela IA a partir das mensagens desde a data. Não grava nada. */
+    sugerirAtendimento: (conversaId: number, desde: string, incluirRegistradas: boolean) =>
+        api.post<SugestaoAtendimento>(`${BASE}/conversas/${conversaId}/atendimento/sugestao`, { desde, incluirRegistradas }, { timeout: 180000 })
+            .then(r => r.data),
 
     enviar: (conversaId: number, conteudo: string) =>
         api.post(`${BASE}/conversas/${conversaId}/mensagens`, { conteudo }).then(r => r.data),
@@ -271,6 +297,10 @@ export const chatwootPortalApi = {
 
     alterarStatus: (conversaId: number, status: string) =>
         api.post(`${BASE}/conversas/${conversaId}/status`, { status }),
+
+    // ── saudação automática e auto-resolver ──────────────
+    automacao: () => api.get<AutomacaoMensagens>(`${BASE}/automacao`).then(r => r.data),
+    salvarAutomacao: (d: AutomacaoMensagens) => api.put<AutomacaoMensagens>(`${BASE}/automacao`, d).then(r => r.data),
 
     // ── mensagens prontas de fatura ──────────────────────
     faturas: (p: { q?: string; telefone?: string; soEsteNumero?: boolean; pagina: number }) =>
