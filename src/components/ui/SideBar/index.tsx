@@ -1,7 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import styles from './styles.module.scss';
 import { useContext, useEffect, useState } from 'react';
-import { faUser, faArrowLeft, faBars, faRightFromBracket, faArrowRight, faPowerOff, faPerson, faQuestion, faTasks, faDownload, faComments } from '@fortawesome/free-solid-svg-icons';
+import { faUser, faArrowLeft, faBars, faRightFromBracket, faArrowRight, faPowerOff, faPerson, faQuestion, faTasks, faDownload, faComments, faEnvelope } from '@fortawesome/free-solid-svg-icons';
 import { AuthContext } from '@/contexts/AuthContext';
 import IUsuario from '@/interfaces/IUsuario';
 import SelectEmpresa from '@/components/Selects/SelectEmpresa';
@@ -120,6 +120,9 @@ export default function SideBar({ ...props }) {
                         <div style={{ flex: '1' }}>
                             {isInRole(['ADMINISTRADOR', 'SUPORTE']) && (
                                 <MenuItem href={'/mensagens'} icon={<FontAwesomeIcon icon={faComments} color={'var(--main)'} />}>Chat</MenuItem>
+                            )}
+                            {isInRole(['ADMINISTRADOR', 'SUPORTE']) && (
+                                <MenuItem href={'/email'} icon={<FontAwesomeIcon icon={faEnvelope} color={'var(--main)'} />}>E-mail</MenuItem>
                             )}
                             <SubMenu hidden={!isInRole(['ADMINISTRADOR', 'SUPORTE'])} rootStyles={subMenuStyle} icon={<FontAwesomeIcon icon={faUser} color={'var(--main)'} />} {...props} label="Usuarios">
                                 <MenuItem href={'/usuario'} >Usuarios</MenuItem>
