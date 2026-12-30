@@ -715,6 +715,7 @@ export default function Mensagens() {
                                     {selecionada.atendenteNome ? ` · Atendente: ${selecionada.atendenteNome}` : ''}
                                 </div>
                             </div>
+                            <div className={styles.cabecalhoAcoes}>
                             <Button size="sm" variant={selecionada.empresa ? 'outline-primary' : 'outline-warning'}
                                 className={styles.botaoEmpresa}
                                 title={selecionada.empresa ? `Empresa: ${selecionada.empresa.nome}` : 'Associar a uma empresa'}
@@ -739,6 +740,7 @@ export default function Mensagens() {
                                 <FontAwesomeIcon icon={selecionada.status === 'resolved' ? faRotateLeft : faCheck} />{' '}
                                 {selecionada.status === 'resolved' ? 'Reabrir' : 'Resolver'}
                             </Button>
+                            </div>
                         </div>
 
                         <div className={styles.mensagens} onScroll={aoRolar}>
