@@ -12,6 +12,7 @@ import { Menu, MenuItem, Sidebar, SubMenu } from 'react-pro-sidebar';
 import Image from 'next/image';
 import { useWindowSize } from 'rooks';
 import NotificacoesPush from '@/components/ui/NotificacoesPush';
+import InstalarApp from '@/components/ui/InstalarApp';
 
 export default function SideBar({ ...props }) {
 
@@ -118,6 +119,7 @@ export default function SideBar({ ...props }) {
                             <a className={styles["menu-btn"]} onClick={signOut}><FontAwesomeIcon icon={faPowerOff} color={'var(--main)'} /></a>
                         </div>
                         <div style={{ flex: '1' }}>
+                            <InstalarApp className="d-block mx-3 mb-2" />
                             {isInRole(['ADMINISTRADOR', 'SUPORTE']) && (
                                 <MenuItem href={'/mensagens'} icon={<FontAwesomeIcon icon={faComments} color={'var(--main)'} />}>Chat</MenuItem>
                             )}

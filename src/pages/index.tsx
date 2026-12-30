@@ -8,6 +8,7 @@ import FloatingLabel from 'react-bootstrap/FloatingLabel';
 import Form from 'react-bootstrap/Form';
 import Button from 'react-bootstrap/Button';
 import Spinner from 'react-bootstrap/Spinner';
+import InstalarApp from '@/components/ui/InstalarApp';
 
 
 export default function Home() {
@@ -61,6 +62,7 @@ export default function Home() {
             </FloatingLabel>
             <Button variant="primary" type={'submit'}>{loading ? <Spinner animation="border" /> : <>Entrar</>}</Button>
           </form>
+          <InstalarApp className="mt-3" />
           <Link legacyBehavior href="/signup">
             <a className={styles.text}>Nao possui uma conta? Cadastre-se</a>
           </Link>
