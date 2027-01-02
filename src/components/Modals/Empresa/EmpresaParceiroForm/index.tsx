@@ -61,7 +61,7 @@ export default function EmpresaParceiroForm({ isOpen, id, setClose }: props) {
 
     const onSubmit = async (data: any) => {
         setSending(true);
-        objeto.inicioPagamento = new Date(2080, 1, 1);
+        if (!(id > 0)) objeto.inicioPagamento = new Date(2080, 1, 1);
         objeto.usuarioSupervisor = user?.userName || '';
         objeto.cnpj = data.cnpj;
         objeto.inscricaoEstadual = data.inscricaoEstadual;
@@ -75,7 +75,6 @@ export default function EmpresaParceiroForm({ isOpen, id, setClose }: props) {
         objeto.dataCriacao = new Date(data.dataCriacao);
         objeto.valorMensal = fGetNumber(data.valorMensal);
         objeto.diaCobranca = fGetNumber(data.diaCobranca);
-        objeto.formaPagamento = data.formaPagamento;
         objeto.email = data.email;
         objeto.telefone = data.telefone;
         if (id > 0) {

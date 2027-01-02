@@ -187,8 +187,8 @@ export default function EmpresaForm({ user, isOpen, id, setClose, color }: Props
                     </div>
 
                     {/* ── Aba Cadastro ── */}
-                    {aba === 'cadastro' && (
-                        <div className={styles.tabContent}>
+                    {/* As duas abas ficam sempre montadas: campo nunca montado chega vazio no submit e zerava a cobrança */}
+                        <div className={styles.tabContent} style={{ display: aba === 'cadastro' ? undefined : 'none' }}>
                             <div style={{ width: '50%', display: 'flex' }}>
                                 <CustomButton onClick={handleSearchCnpj} style={{ width: '50px', height: '50px' }}>
                                     <FontAwesomeIcon icon={faSearch} />
@@ -221,11 +221,9 @@ export default function EmpresaForm({ user, isOpen, id, setClose, color }: Props
                             <InputForm defaultValue={objeto.telefone} width={'25%'} title={'Telefone'} errors={errors} inputName={"telefone"} register={register} />
                             <WhatsappInput width={'25%'} title={'WhatsApp'} value={objeto.whatsappFormatado} onChange={(v) => setObjeto({ ...objeto, whatsappFormatado: v })} />
                         </div>
-                    )}
 
                     {/* ── Aba Cobrança ── */}
-                    {aba === 'cobranca' && (
-                        <div className={styles.tabContent}>
+                        <div className={styles.tabContent} style={{ display: aba === 'cobranca' ? undefined : 'none' }}>
                             {/* Plano */}
                             <div className={styles.field} style={{ width: '20%' }}>
                                 <label className={styles.label}>Plano</label>
@@ -270,7 +268,6 @@ export default function EmpresaForm({ user, isOpen, id, setClose, color }: Props
                                 </label>
                             </div>
                         </div>
-                    )}
 
                     {/* ── Ações ── */}
                     <div className={styles.button}>
